@@ -15,6 +15,9 @@ export interface CareCircle {
   name: string;
   elderlyName: string;
   elderlyId?: string;
+  whatsappNumber?: string;
+  preferredLanguage?: string;
+  consentStatus?: 'pending' | 'granted' | 'declined';
   createdAt: string;
   updatedAt: string;
 }
