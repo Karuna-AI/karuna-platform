@@ -7,6 +7,7 @@ interface AuthContextType {
   isLoading: boolean;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
+  setAdminSession: (admin: AdminSession) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -44,8 +45,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAdmin(null);
   };
 
+  const setAdminSession = (a: AdminSession) => setAdmin(a);
+
   return (
-    <AuthContext.Provider value={{ admin, isLoading, login, logout }}>
+    <AuthContext.Provider value={{ admin, isLoading, login, logout, setAdminSession }}>
       {children}
     </AuthContext.Provider>
   );

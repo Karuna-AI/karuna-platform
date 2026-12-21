@@ -1,8 +1,8 @@
 /**
  * Admin Panel API Module
  *
- * Handles admin authentication, user management, circle management,
- * system metrics, audit logs, and feature flags.
+ * Handles admin authentication (passwordless invite flow), user management,
+ * circle management, system metrics, audit logs, and feature flags.
  */
 
 const express = require('express');
@@ -504,13 +504,13 @@ router.get('/auth/me', adminAuthMiddleware, async (req, res) => {
   }
 });
 
-// Create admin (super_admin only)
+// Create admin (super_admin only) — passwordless invite flow
 router.post('/auth/create', adminAuthMiddleware, requirePermission('canManageAdmins'), async (req, res) => {
   try {
-    const { email, password, name, role } = req.body;
+    const { email, name, role } = req.body;
 
-    if (!email || !password || !name) {
-      return res.status(400).json({ error: 'Email, password, and name are required' });
+    if (!email || !name) {
+      return res.status(400).json({ error: 'Email and name are required' });
     }
 
     if (role && !['admin', 'support'].includes(role)) {
@@ -522,21 +522,81 @@ router.post('/auth/create', adminAuthMiddleware, requirePermission('canManageAdm
       return res.status(400).json({ error: 'Email already exists' });
     }
 
-    const passwordHash = await hashPassword(password);
+    // Insert with a random unusable password hash — they must set their own via invite link
+    const placeholderHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12);
     const result = await db.query(
       `INSERT INTO admin_users (email, password_hash, name, role, created_by)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING id, email, name, role`,
-      [email.toLowerCase(), passwordHash, name, role || 'admin', req.admin.id]
+      [email.toLowerCase(), placeholderHash, name, role || 'admin', req.admin.id]
+    );
+    const newAdmin = result.rows[0];
+
+    // Generate a single-use setup token (24 h expiry)
+    const setupToken = generateToken();
+    const tokenHash = hashToken(setupToken);
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await db.query(
+      `INSERT INTO admin_setup_tokens (admin_id, token_hash, expires_at) VALUES ($1, $2, $3)`,
+      [newAdmin.id, tokenHash, expiresAt]
     );
 
-    await logAdminAction(req.admin.id, req.admin.email, 'create_admin', 'admin', result.rows[0].id, null, { email, name, role }, req);
-    await sendAdminWelcomeEmail(email, name);
+    const adminPortalUrl = process.env.ADMIN_PORTAL_URL || 'https://admin.karunaapp.in';
+    const setupUrl = `${adminPortalUrl}/setup?token=${setupToken}`;
+    await sendUserSetupEmail(email, name, setupUrl);
 
-    res.json({ success: true, admin: result.rows[0] });
+    await logAdminAction(req.admin.id, req.admin.email, 'create_admin', 'admin', newAdmin.id, null, { email, name, role }, req);
+
+    res.json({ success: true, admin: newAdmin });
   } catch (error) {
     console.error('Create admin error:', error);
     res.status(500).json({ error: 'Failed to create admin' });
+  }
+});
+
+// Complete admin setup — set password via invite token
+router.post('/auth/setup', async (req, res) => {
+  try {
+    const { token, password } = req.body;
+    if (!token || !password || password.length < 8) {
+      return res.status(400).json({ error: 'Token and password (min 8 chars) are required' });
+    }
+
+    const tokenHash = hashToken(token);
+    const row = await db.query(
+      `SELECT ast.admin_id, ast.expires_at
+       FROM admin_setup_tokens ast
+       WHERE ast.token_hash = $1`,
+      [tokenHash]
+    );
+
+    if (row.rows.length === 0) {
+      return res.status(400).json({ error: 'Invalid or already used setup link' });
+    }
+
+    if (new Date(row.rows[0].expires_at) < new Date()) {
+      return res.status(400).json({ error: 'Setup link has expired. Ask a super admin to resend the invite.' });
+    }
+
+    const adminId = row.rows[0].admin_id;
+    const passwordHash = await bcrypt.hash(password, 12);
+    await db.query(
+      `UPDATE admin_users SET password_hash = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+      [passwordHash, adminId]
+    );
+    await db.query(`DELETE FROM admin_setup_tokens WHERE token_hash = $1`, [tokenHash]);
+
+    const adminRow = await db.query(
+      `SELECT id, email, name, role FROM admin_users WHERE id = $1`,
+      [adminId]
+    );
+    const admin = adminRow.rows[0];
+    const jwtToken = createAdminJWT(admin);
+    res.cookie('admin_token', jwtToken, { httpOnly: true, secure: true, sameSite: 'lax', maxAge: 7 * 24 * 60 * 60 * 1000 });
+    res.json({ success: true, admin });
+  } catch (error) {
+    console.error('Admin setup error:', error);
+    res.status(500).json({ error: 'Failed to complete setup' });
   }
 });
 

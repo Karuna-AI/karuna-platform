@@ -1,4 +1,5 @@
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import SetupPassword from './pages/SetupPassword';
 import { useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { useIdleTimeout } from './hooks/useIdleTimeout';
@@ -62,6 +63,7 @@ export default function App() {
     <ToastProvider>
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/setup" element={<SetupPassword />} />
       <Route
         path="/*"
         element={
