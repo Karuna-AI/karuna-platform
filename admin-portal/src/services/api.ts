@@ -356,6 +356,24 @@ class AdminApiService {
     }
   }
 
+  async deleteAdmin(id: string): Promise<ApiResult<MutationPayload>> {
+    try {
+      const response = await this.client.delete(`/admins/${id}`);
+      return { success: true, data: response.data };
+    } catch (error) {
+      return { success: false, error: toError(error, 'Failed to delete admin') };
+    }
+  }
+
+  async resendInvite(id: string): Promise<ApiResult<MutationPayload>> {
+    try {
+      const response = await this.client.post(`/admins/${id}/resend-invite`, {});
+      return { success: true, data: response.data };
+    } catch (error) {
+      return { success: false, error: toError(error, 'Failed to resend invite') };
+    }
+  }
+
   // Settings
   async getSettings(): Promise<ApiResult<SettingsPayload>> {
     try {

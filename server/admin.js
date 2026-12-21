@@ -604,12 +604,79 @@ router.post('/auth/setup', async (req, res) => {
 router.get('/admins', adminAuthMiddleware, requirePermission('canManageAdmins'), async (req, res) => {
   try {
     const result = await db.query(
-      `SELECT id, email, name, role, created_at FROM admin_users ORDER BY created_at DESC`
+      `SELECT id, email, name, role, created_at,
+        EXISTS (SELECT 1 FROM admin_setup_tokens t WHERE t.admin_id = admin_users.id AND t.expires_at > NOW()) AS invite_pending
+       FROM admin_users ORDER BY created_at DESC`
     );
     res.json({ admins: result.rows });
   } catch (error) {
     console.error('List admins error:', error);
     res.status(500).json({ error: 'Failed to list admins' });
+  }
+});
+
+// Delete admin (super_admin only, cannot delete yourself or last super_admin)
+router.delete('/admins/:id', adminAuthMiddleware, requirePermission('canManageAdmins'), async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (id === req.admin.id) {
+      return res.status(400).json({ error: 'You cannot delete your own account' });
+    }
+
+    const target = await db.query('SELECT id, role FROM admin_users WHERE id = $1', [id]);
+    if (target.rows.length === 0) {
+      return res.status(404).json({ error: 'Admin not found' });
+    }
+
+    if (target.rows[0].role === 'super_admin') {
+      const count = await db.query(`SELECT COUNT(*) FROM admin_users WHERE role = 'super_admin'`);
+      if (parseInt(count.rows[0].count) <= 1) {
+        return res.status(400).json({ error: 'Cannot delete the last super admin' });
+      }
+    }
+
+    await db.query('DELETE FROM admin_users WHERE id = $1', [id]);
+    await logAdminAction(req.admin.id, req.admin.email, 'delete_admin', 'admin', id, null, {}, req);
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Delete admin error:', error);
+    res.status(500).json({ error: 'Failed to delete admin' });
+  }
+});
+
+// Resend invite (super_admin only — invalidates old token, issues a fresh 24h one)
+router.post('/admins/:id/resend-invite', adminAuthMiddleware, requirePermission('canManageAdmins'), async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const result = await db.query('SELECT id, email, name FROM admin_users WHERE id = $1', [id]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Admin not found' });
+    }
+    const target = result.rows[0];
+
+    // Invalidate any existing tokens and issue a fresh one
+    await db.query('DELETE FROM admin_setup_tokens WHERE admin_id = $1', [id]);
+    const setupToken = generateToken();
+    const tokenHash = hashToken(setupToken);
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await db.query(
+      `INSERT INTO admin_setup_tokens (admin_id, token_hash, expires_at) VALUES ($1, $2, $3)`,
+      [id, tokenHash, expiresAt]
+    );
+
+    const adminPortalUrl = process.env.ADMIN_PORTAL_URL || 'https://admin.karunaapp.in';
+    const setupUrl = `${adminPortalUrl}/setup?token=${setupToken}`;
+    await sendUserSetupEmail(target.email, target.name, setupUrl);
+
+    await logAdminAction(req.admin.id, req.admin.email, 'resend_invite', 'admin', id, null, {}, req);
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Resend invite error:', error);
+    res.status(500).json({ error: 'Failed to resend invite' });
   }
 });
 
