@@ -1,8 +1,8 @@
 /**
  * Admin Panel API Module
  *
- * Handles admin authentication, user management, circle management,
- * system metrics, audit logs, and feature flags.
+ * Handles admin authentication (passwordless invite flow), user management,
+ * circle management, system metrics, audit logs, and feature flags.
  */
 
 const express = require('express');
