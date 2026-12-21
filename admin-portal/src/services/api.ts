@@ -38,6 +38,12 @@ class AdminApiService {
       withCredentials: true,
     });
 
+    this.client.interceptors.request.use((config) => {
+      const match = document.cookie.match(/(?:^|;\s*)csrf-token=([^;]+)/);
+      if (match) config.headers['X-CSRF-Token'] = decodeURIComponent(match[1]);
+      return config;
+    });
+
     this.client.interceptors.response.use(
       (response) => response,
       (error: AxiosError) => {
