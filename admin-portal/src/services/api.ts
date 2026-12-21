@@ -54,6 +54,15 @@ class AdminApiService {
   }
 
   // Auth
+  async setupPassword(token: string, password: string): Promise<ApiResult<LoginPayload>> {
+    try {
+      const response = await this.client.post('/auth/setup', { token, password });
+      return { success: true, data: response.data };
+    } catch (error) {
+      return { success: false, error: toError(error, 'Setup failed') };
+    }
+  }
+
   async login(email: string, password: string): Promise<ApiResult<LoginPayload>> {
     try {
       const response = await this.client.post('/auth/login', { email, password });
@@ -332,7 +341,7 @@ class AdminApiService {
     }
   }
 
-  async createAdmin(data: { name: string; email: string; password: string; role: string }): Promise<ApiResult<CreateAdminPayload>> {
+  async createAdmin(data: { name: string; email: string; role: string }): Promise<ApiResult<CreateAdminPayload>> {
     try {
       const response = await this.client.post('/auth/create', data);
       return { success: true, data: response.data };
