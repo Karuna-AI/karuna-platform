@@ -8,7 +8,6 @@ import type { AdminAccount } from '../types';
 interface CreateAdminForm {
   name: string;
   email: string;
-  password: string;
   role: 'admin' | 'support';
 }
 
@@ -20,7 +19,7 @@ export default function AdminManagement() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [createForm, setCreateForm] = useState<CreateAdminForm>({ name: '', email: '', password: '', role: 'admin' });
+  const [createForm, setCreateForm] = useState<CreateAdminForm>({ name: '', email: '', role: 'admin' });
   const [createError, setCreateError] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -59,21 +58,16 @@ export default function AdminManagement() {
       setCreateError('Name and email are required.');
       return;
     }
-    if (createForm.password.length < 8) {
-      setCreateError('Password must be at least 8 characters.');
-      return;
-    }
     setIsCreating(true);
     const result = await api.createAdmin({
       name: createForm.name.trim(),
       email: createForm.email.trim(),
-      password: createForm.password,
       role: createForm.role,
     });
     setIsCreating(false);
     if (result.success) {
       setShowCreateModal(false);
-      setCreateForm({ name: '', email: '', password: '', role: 'admin' });
+      setCreateForm({ name: '', email: '', role: 'admin' });
       loadAdmins();
       showToast('Admin created successfully', 'success');
     } else {
@@ -155,6 +149,9 @@ export default function AdminManagement() {
           <div className="card" style={{ width: '100%', maxWidth: '480px', margin: '1rem' }}>
             <h2 style={{ marginTop: 0, marginBottom: '1.5rem' }}>Create Admin</h2>
             <form onSubmit={handleCreateSubmit}>
+              <p style={{ marginBottom: '1.25rem', color: 'var(--text-secondary, #6b7280)', fontSize: '0.875rem' }}>
+                An invite email will be sent to them with a link to set their own password.
+              </p>
               <div className="form-group">
                 <label className="form-label">Name *</label>
                 <input
@@ -172,16 +169,6 @@ export default function AdminManagement() {
                   className="form-input"
                   value={createForm.email}
                   onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
-                />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Password *</label>
-                <input
-                  type="password"
-                  className="form-input"
-                  value={createForm.password}
-                  onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
-                  placeholder="Min 8 characters"
                 />
               </div>
               <div className="form-group">
