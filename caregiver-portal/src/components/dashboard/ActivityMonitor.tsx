@@ -10,36 +10,11 @@ interface ActivityMonitorProps {
 }
 
 const statusConfig: Record<string, { color: string; bg: string; icon: string; label: string }> = {
-  active: {
-    color: 'text-green-600',
-    bg: 'bg-green-100',
-    icon: '🟢',
-    label: 'Active Now',
-  },
-  normal: {
-    color: 'text-blue-600',
-    bg: 'bg-blue-100',
-    icon: '🔵',
-    label: 'Normal',
-  },
-  concerning: {
-    color: 'text-yellow-600',
-    bg: 'bg-yellow-100',
-    icon: '🟡',
-    label: 'Concerning',
-  },
-  alert: {
-    color: 'text-red-600',
-    bg: 'bg-red-100',
-    icon: '🔴',
-    label: 'Alert',
-  },
-  unknown: {
-    color: 'text-gray-600',
-    bg: 'bg-gray-100',
-    icon: '⚪',
-    label: 'Unknown',
-  },
+  active:     { color: 'var(--success)',   bg: '#e8f5e9', icon: '🟢', label: 'Active Now' },
+  normal:     { color: 'var(--primary)',   bg: '#e3f2fd', icon: '🔵', label: 'Normal' },
+  concerning: { color: 'var(--warning)',   bg: '#fff8e1', icon: '🟡', label: 'Concerning' },
+  alert:      { color: 'var(--error)',     bg: '#ffebee', icon: '🔴', label: 'Alert' },
+  unknown:    { color: 'var(--text-muted)', bg: 'var(--bg-tertiary)', icon: '⚪', label: 'Unknown' },
 };
 
 const formatInactivity = (minutes: number | null): string => {
@@ -57,6 +32,7 @@ const activityTypeLabels: Record<string, string> = {
   voice_interaction: 'Voice chat',
   check_in_response: 'Check-in response',
   medication_taken: 'Took medication',
+  whatsapp_reply: 'WhatsApp reply',
   vault_access: 'Accessed vault',
   settings_change: 'Changed settings',
 };
@@ -73,49 +49,46 @@ export const ActivityMonitor: React.FC<ActivityMonitorProps> = ({
   const status = statusConfig[inactivityStatus] || statusConfig.unknown;
 
   return (
-    <div className="bg-white rounded-lg shadow p-6">
-      <h3 className="text-lg font-semibold text-gray-800 mb-4">
-        <span className="mr-2">📱</span>
+    <div className="card">
+      <h3 className="card-title" style={{ marginBottom: '1rem' }}>
+        <span style={{ marginRight: '0.5rem' }}>📱</span>
         Activity Monitor
       </h3>
 
-      {/* Status indicator */}
-      <div className={`${status.bg} rounded-lg p-4 mb-4`}>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <span className="text-3xl">{status.icon}</span>
+      <div style={{ background: status.bg, borderRadius: '8px', padding: '1rem', marginBottom: '1rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <span style={{ fontSize: '2rem' }}>{status.icon}</span>
             <div>
-              <div className={`font-semibold ${status.color}`}>
-                {status.label}
-              </div>
-              <div className="text-sm text-gray-600">
+              <div style={{ fontWeight: 600, color: status.color }}>{status.label}</div>
+              <div style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
                 Last active: {formatInactivity(inactivityMinutes)}
               </div>
             </div>
           </div>
           {inactivityStatus === 'alert' && (
-            <div className="text-red-500 animate-pulse">
+            <span style={{ color: 'var(--error)', fontWeight: 500, fontSize: '0.875rem' }}>
               ⚠️ Needs Attention
-            </div>
+            </span>
           )}
         </div>
       </div>
 
-      {/* Last activity details */}
       {lastActivity && (
-        <div className="border-t pt-4">
-          <div className="text-sm text-gray-500 mb-2">Last Activity</div>
-          <div className="flex items-center gap-2">
-            <span className="text-lg">
+        <div style={{ borderTop: '1px solid var(--border)', paddingTop: '1rem', marginBottom: '1rem' }}>
+          <div style={{ fontSize: '0.875rem', color: 'var(--text-muted)', marginBottom: '0.5rem' }}>Last Activity</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <span style={{ fontSize: '1.25rem' }}>
               {lastActivity.activityType === 'voice_interaction' ? '🗣️' :
                lastActivity.activityType === 'medication_taken' ? '💊' :
-               lastActivity.activityType === 'check_in_response' ? '✅' : '📱'}
+               lastActivity.activityType === 'check_in_response' ? '✅' :
+               lastActivity.activityType === 'whatsapp_reply' ? '💬' : '📱'}
             </span>
             <div>
-              <div className="font-medium text-gray-800">
+              <div style={{ fontWeight: 500, color: 'var(--text-primary)' }}>
                 {activityTypeLabels[lastActivity.activityType] || lastActivity.activityType}
               </div>
-              <div className="text-xs text-gray-500">
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                 {new Date(lastActivity.recordedAt).toLocaleString()}
               </div>
             </div>
@@ -123,43 +96,50 @@ export const ActivityMonitor: React.FC<ActivityMonitorProps> = ({
         </div>
       )}
 
-      {/* Check-in response rate */}
       {checkinResponseRate !== undefined && (
-        <div className="border-t pt-4 mt-4">
-          <div className="flex items-center justify-between">
-            <div className="text-sm text-gray-500">Check-in Response Rate</div>
-            <div className={`font-semibold ${
-              checkinResponseRate >= 80 ? 'text-green-600' :
-              checkinResponseRate >= 50 ? 'text-yellow-600' : 'text-red-600'
-            }`}>
+        <div style={{ borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+            <div style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>Check-in Response Rate</div>
+            <div style={{
+              fontWeight: 600,
+              color: checkinResponseRate >= 80 ? 'var(--success)' :
+                     checkinResponseRate >= 50 ? 'var(--warning)' : 'var(--error)',
+            }}>
               {checkinResponseRate}%
             </div>
           </div>
-          <div className="w-full bg-gray-200 rounded-full h-2 mt-2">
+          <div style={{ background: 'var(--bg-tertiary)', borderRadius: '999px', height: '8px' }}>
             <div
-              className={`h-2 rounded-full transition-all duration-500 ${
-                checkinResponseRate >= 80 ? 'bg-green-500' :
-                checkinResponseRate >= 50 ? 'bg-yellow-500' : 'bg-red-500'
-              }`}
-              style={{ width: `${checkinResponseRate}%` }}
+              style={{
+                height: '8px',
+                borderRadius: '999px',
+                background: checkinResponseRate >= 80 ? 'var(--success)' :
+                            checkinResponseRate >= 50 ? 'var(--warning)' : 'var(--error)',
+                width: `${checkinResponseRate}%`,
+                transition: 'width 0.5s ease',
+              }}
             />
           </div>
         </div>
       )}
 
-      {/* Inactivity warning */}
       {(inactivityStatus === 'concerning' || inactivityStatus === 'alert') && (
-        <div className={`mt-4 p-3 rounded-lg ${
-          inactivityStatus === 'alert' ? 'bg-red-50 border border-red-200' : 'bg-yellow-50 border border-yellow-200'
-        }`}>
-          <div className="flex items-center gap-2">
-            <span>{inactivityStatus === 'alert' ? '🚨' : '⚠️'}</span>
-            <span className={`text-sm ${inactivityStatus === 'alert' ? 'text-red-700' : 'text-yellow-700'}`}>
-              {inactivityStatus === 'alert'
-                ? `No activity for over ${thresholds.alertMinutes >= 60 ? `${Math.floor(thresholds.alertMinutes / 60)} hour${Math.floor(thresholds.alertMinutes / 60) !== 1 ? 's' : ''}` : `${thresholds.alertMinutes} minutes`}. Consider checking in.`
-                : `No activity for over ${thresholds.concerningMinutes >= 60 ? `${Math.floor(thresholds.concerningMinutes / 60)} hour${Math.floor(thresholds.concerningMinutes / 60) !== 1 ? 's' : ''}` : `${thresholds.concerningMinutes} minutes`}. Extended period of inactivity detected.`}
-            </span>
-          </div>
+        <div style={{
+          marginTop: '1rem',
+          padding: '0.75rem',
+          background: inactivityStatus === 'alert' ? '#ffebee' : '#fff8e1',
+          border: `1px solid ${inactivityStatus === 'alert' ? '#ef9a9a' : '#ffe082'}`,
+          borderRadius: '8px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.5rem',
+        }}>
+          <span>{inactivityStatus === 'alert' ? '🚨' : '⚠️'}</span>
+          <span style={{ fontSize: '0.875rem', color: inactivityStatus === 'alert' ? '#c62828' : '#f57f17' }}>
+            {inactivityStatus === 'alert'
+              ? `No activity for over ${thresholds.alertMinutes >= 60 ? `${Math.floor(thresholds.alertMinutes / 60)} hour${Math.floor(thresholds.alertMinutes / 60) !== 1 ? 's' : ''}` : `${thresholds.alertMinutes} minutes`}. Consider checking in.`
+              : `No activity for over ${thresholds.concerningMinutes >= 60 ? `${Math.floor(thresholds.concerningMinutes / 60)} hour${Math.floor(thresholds.concerningMinutes / 60) !== 1 ? 's' : ''}` : `${thresholds.concerningMinutes} minutes`}. Extended period of inactivity detected.`}
+          </span>
         </div>
       )}
     </div>

@@ -4,15 +4,9 @@ import { useToast } from '../../context/ToastContext';
 
 interface RecoveryRequestsProps {
   circleId: string;
-  /** Bumping this (e.g. on a recovery_request WebSocket event) re-fetches. */
   refreshSignal?: number;
 }
 
-/**
- * Vault PIN recovery approvals (H3). Shows pending requests from circle members
- * who forgot their vault PIN; an approver (owner/caregiver) approves so the
- * member's device can re-key. Renders nothing when there are no pending requests.
- */
 export const RecoveryRequests: React.FC<RecoveryRequestsProps> = ({ circleId, refreshSignal }) => {
   const { showToast } = useToast();
   const [requests, setRequests] = useState<RecoveryRequest[]>([]);
@@ -42,21 +36,28 @@ export const RecoveryRequests: React.FC<RecoveryRequestsProps> = ({ circleId, re
   if (requests.length === 0) return null;
 
   return (
-    <div className="bg-white rounded-lg shadow p-6 border-l-4 border-amber-500">
-      <h3 className="text-lg font-semibold text-gray-800 mb-1">🔐 Vault Recovery Requests</h3>
-      <p className="text-sm text-gray-500 mb-4">
+    <div className="card" style={{ borderLeft: '4px solid #f59e0b' }}>
+      <h3 className="card-title" style={{ marginBottom: '0.25rem' }}>🔐 Vault Recovery Requests</h3>
+      <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
         Approve only if you trust this request — it lets the person reset their vault PIN and
         regain access to their saved information.
       </p>
-      <ul className="space-y-3">
+      <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
         {requests.map((r) => (
           <li
             key={r.userId}
-            className="flex items-center justify-between bg-amber-50 rounded-md p-3"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              background: '#fffbeb',
+              borderRadius: '8px',
+              padding: '0.75rem 1rem',
+            }}
           >
             <div>
-              <p className="font-medium text-gray-800">{r.name}</p>
-              <p className="text-sm text-gray-500">
+              <p style={{ fontWeight: 500, color: 'var(--text-primary)' }}>{r.name}</p>
+              <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>
                 {r.email}
                 {r.requestedAt ? ` · requested ${new Date(r.requestedAt).toLocaleString()}` : ''}
               </p>
@@ -65,7 +66,8 @@ export const RecoveryRequests: React.FC<RecoveryRequestsProps> = ({ circleId, re
               type="button"
               onClick={() => handleApprove(r.userId, r.name)}
               disabled={approvingId === r.userId}
-              className="px-4 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700 disabled:opacity-50"
+              className="btn btn-sm btn-primary"
+              style={{ background: '#d97706', flexShrink: 0 }}
             >
               {approvingId === r.userId ? 'Approving…' : 'Approve'}
             </button>

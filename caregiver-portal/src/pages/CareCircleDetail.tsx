@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import api from '../services/api';
 import type { CareCircle, CareCircleMember, SyncData, DashboardData } from '../types';
-import { AlertsPanel, HealthCard, AdherenceCard, ActivityMonitor, RecoveryRequests } from '../components/dashboard';
+import { AlertsPanel, HealthCard, AdherenceCard, ActivityMonitor, RecoveryRequests, ApprovalsPanel } from '../components/dashboard';
 import { OverviewTab, MembersTab, VaultTab, NotesTab } from '../components/circle';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { useWebSocket } from '../hooks/useWebSocket';
@@ -42,6 +42,8 @@ export default function CareCircleDetail() {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [settingsName, setSettingsName] = useState('');
   const [settingsElderlyName, setSettingsElderlyName] = useState('');
+  const [settingsWhatsapp, setSettingsWhatsapp] = useState('');
+  const [settingsLanguage, setSettingsLanguage] = useState('');
   const [isRenamingCircle, setIsRenamingCircle] = useState(false);
   const [renameError, setRenameError] = useState('');
   const [isDeletingCircle, setIsDeletingCircle] = useState(false);
@@ -177,7 +179,12 @@ export default function CareCircleDetail() {
     e.preventDefault();
     setRenameError('');
     setIsRenamingCircle(true);
-    const result = await api.updateCareCircle(id!, { name: settingsName, elderlyName: settingsElderlyName });
+    const result = await api.updateCareCircle(id!, {
+      name: settingsName,
+      elderlyName: settingsElderlyName,
+      ...(settingsWhatsapp && { whatsappNumber: settingsWhatsapp }),
+      ...(settingsLanguage && { preferredLanguage: settingsLanguage }),
+    } as any);
     setIsRenamingCircle(false);
     if (result.success && result.data) {
       setCircle(result.data);
@@ -230,23 +237,11 @@ export default function CareCircleDetail() {
         ← Back to Dashboard
       </button>
 
-      <div className="card" style={{ marginBottom: '1.5rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <div className="card" style={{ marginBottom: '1rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: circle.whatsappNumber ? '0.75rem' : 0 }}>
           <div>
             <h1 style={{ marginBottom: '0.25rem' }}>{circle.name}</h1>
             <p className="text-muted">Caring for {circle.elderlyName}</p>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.25rem' }}>
-              <span style={{
-                width: '8px',
-                height: '8px',
-                borderRadius: '50%',
-                background: isConnected ? '#38a169' : '#a0aec0',
-                display: 'inline-block',
-              }} />
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                {isConnected ? 'Live updates' : 'Polling updates'}
-              </span>
-            </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             {currentMember?.role === 'owner' && (
@@ -255,6 +250,8 @@ export default function CareCircleDetail() {
                 onClick={() => {
                   setSettingsName(circle.name);
                   setSettingsElderlyName(circle.elderlyName);
+                  setSettingsWhatsapp(circle.whatsappNumber || '');
+                  setSettingsLanguage(circle.preferredLanguage || '');
                   setRenameError('');
                   setDeleteCircleError('');
                   setShowSettingsModal(true);
@@ -270,6 +267,51 @@ export default function CareCircleDetail() {
             )}
           </div>
         </div>
+
+        {/* WhatsApp status strip */}
+        {circle.whatsappNumber && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.75rem',
+            padding: '0.5rem 0.75rem',
+            background: 'var(--bg-secondary)',
+            borderRadius: '8px',
+            fontSize: '0.875rem',
+          }}>
+            <span>💬</span>
+            <span style={{ color: 'var(--text-secondary)' }}>{circle.whatsappNumber}</span>
+            {circle.preferredLanguage && (
+              <span style={{ color: 'var(--text-muted)' }}>· {circle.preferredLanguage}</span>
+            )}
+            {circle.consentStatus && (
+              <span style={{
+                marginLeft: 'auto',
+                fontSize: '0.75rem',
+                padding: '2px 8px',
+                borderRadius: '999px',
+                fontWeight: 500,
+                background: circle.consentStatus === 'granted' ? '#e8f5e9' :
+                            circle.consentStatus === 'declined' ? '#ffebee' : '#fff8e1',
+                color: circle.consentStatus === 'granted' ? 'var(--success)' :
+                       circle.consentStatus === 'declined' ? 'var(--error)' : 'var(--warning)',
+              }}>
+                {circle.consentStatus === 'granted' ? '✓ Consent granted' :
+                 circle.consentStatus === 'declined' ? 'Consent declined' : 'Awaiting consent'}
+              </span>
+            )}
+            <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.75rem', color: 'var(--text-muted)', marginLeft: circle.consentStatus ? '0' : 'auto' }}>
+              <span style={{
+                width: '7px',
+                height: '7px',
+                borderRadius: '50%',
+                background: isConnected ? 'var(--success)' : '#a0aec0',
+                display: 'inline-block',
+              }} />
+              {isConnected ? 'Live' : 'Polling'}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Tabs */}
@@ -306,10 +348,17 @@ export default function CareCircleDetail() {
       {/* Dashboard Tab */}
       {activeTab === 'dashboard' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-          {/* Vault PIN recovery approvals (H3) — renders only when requests are pending. */}
+          {/* Vault PIN recovery approvals — renders only when requests are pending. */}
           {id && (
             <ErrorBoundary>
               <RecoveryRequests circleId={id} refreshSignal={recoverySignal} />
+            </ErrorBoundary>
+          )}
+
+          {/* WhatsApp approval requests (grocery, money, orders) */}
+          {id && (
+            <ErrorBoundary>
+              <ApprovalsPanel circleId={id} />
             </ErrorBoundary>
           )}
           {alertActionError && (
@@ -548,6 +597,31 @@ export default function CareCircleDetail() {
                     required
                     disabled={isRenamingCircle}
                   />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">WhatsApp Number</label>
+                  <input
+                    type="tel"
+                    className="form-input"
+                    value={settingsWhatsapp}
+                    onChange={(e) => setSettingsWhatsapp(e.target.value)}
+                    placeholder="+91 98765 43210"
+                    disabled={isRenamingCircle}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Preferred Language</label>
+                  <select
+                    className="form-input"
+                    value={settingsLanguage}
+                    onChange={(e) => setSettingsLanguage(e.target.value)}
+                    disabled={isRenamingCircle}
+                  >
+                    <option value="">Select language</option>
+                    {['Marathi','Hindi','English','Gujarati','Bengali','Tamil','Telugu','Kannada','Malayalam','Punjabi'].map((l) => (
+                      <option key={l} value={l}>{l}</option>
+                    ))}
+                  </select>
                 </div>
                 {renameError && (
                   <div className="alert alert-error" style={{ margin: '0 0 1rem' }}>{renameError}</div>
