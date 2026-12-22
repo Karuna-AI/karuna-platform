@@ -437,11 +437,11 @@ export function VaultTab({
             {showAddDocument && canEditDocuments && (
               <AddDocumentForm circleId={circleId} onSaved={() => { setShowAddDocument(false); onRefresh(); }} />
             )}
-            {vaultData.documents.length === 0 ? (
+            {(vaultData.documents ?? []).length === 0 ? (
               <p className="text-muted" style={{ marginTop: showAddDocument ? '1rem' : 0 }}>No documents recorded</p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
-                {vaultData.documents.map((doc) => {
+                {(vaultData.documents ?? []).map((doc) => {
                   const docLabel = DOCUMENT_TYPES.find((d) => d.value === doc.type)?.label || doc.type;
                   return (
                     <div key={doc.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem 1rem', background: 'var(--bg-secondary)', borderRadius: '8px' }}>
@@ -476,11 +476,11 @@ export function VaultTab({
             {showAddAccount && canEditAccounts && (
               <AddAccountForm circleId={circleId} onSaved={() => { setShowAddAccount(false); onRefresh(); }} />
             )}
-            {vaultData.accounts.length === 0 ? (
+            {(vaultData.accounts ?? []).length === 0 ? (
               <p className="text-muted" style={{ marginTop: showAddAccount ? '1rem' : 0 }}>No accounts recorded</p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
-                {vaultData.accounts.map((account) => {
+                {(vaultData.accounts ?? []).map((account) => {
                   const typeLabel = ACCOUNT_TYPES.find((t) => t.value === account.type)?.label || account.type;
                   return (
                     <div key={account.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem 1rem', background: 'var(--bg-secondary)', borderRadius: '8px' }}>
