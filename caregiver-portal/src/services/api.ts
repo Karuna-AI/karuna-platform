@@ -411,6 +411,36 @@ class ApiService {
     }
   }
 
+  async getCircleInvitations(circleId: string): Promise<ApiResponse<Array<{ id: string; email: string; role: string; expires_at: string; created_at: string }>>> {
+    try {
+      const response = await this.client.get(`/care/circles/${circleId}/invitations`);
+      return { success: true, data: response.data.invitations };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to load invitations' };
+    }
+  }
+
+  async resendInvitation(circleId: string, invitationId: string): Promise<ApiResponse<void>> {
+    try {
+      await this.client.post(`/care/circles/${circleId}/invitations/${invitationId}/resend`);
+      return { success: true };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to resend invitation' };
+    }
+  }
+
+  async deleteInvitation(circleId: string, invitationId: string): Promise<ApiResponse<void>> {
+    try {
+      await this.client.delete(`/care/circles/${circleId}/invitations/${invitationId}`);
+      return { success: true };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to delete invitation' };
+    }
+  }
+
   async acceptInvitation(token: string): Promise<ApiResponse<CareCircle>> {
     try {
       const response = await this.client.post(`/care/invitations/${token}/accept`);
