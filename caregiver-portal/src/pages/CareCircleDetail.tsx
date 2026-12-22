@@ -5,12 +5,12 @@ import { useToast } from '../context/ToastContext';
 import api from '../services/api';
 import type { CareCircle, CareCircleMember, SyncData, DashboardData } from '../types';
 import { AlertsPanel, HealthCard, AdherenceCard, ActivityMonitor, RecoveryRequests, ApprovalsPanel } from '../components/dashboard';
-import { OverviewTab, MembersTab, VaultTab, NotesTab } from '../components/circle';
+import { OverviewTab, MembersTab, VaultTab, NotesTab, AgentSetupTab } from '../components/circle';
 import AgentChat from '../components/circle/AgentChat';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { useWebSocket } from '../hooks/useWebSocket';
 
-type TabType = 'dashboard' | 'overview' | 'members' | 'vault' | 'notes';
+type TabType = 'dashboard' | 'overview' | 'members' | 'vault' | 'notes' | 'agent';
 
 function useDebounced<T extends (...args: any[]) => void>(fn: T, delay: number): T {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -321,7 +321,7 @@ export default function CareCircleDetail() {
 
       {/* Tabs */}
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--border)', paddingBottom: '1rem', flexWrap: 'wrap' }}>
-        {(['dashboard', 'overview', 'members', 'vault', 'notes'] as TabType[]).map((tab) => (
+        {(['dashboard', 'overview', 'members', 'vault', 'notes', 'agent'] as TabType[]).map((tab) => (
           <button
             key={tab}
             className={`btn btn-sm ${activeTab === tab ? 'btn-primary' : 'btn-secondary'}`}
@@ -333,6 +333,7 @@ export default function CareCircleDetail() {
             {tab === 'members' && <span>👥</span>}
             {tab === 'vault' && <span>🔒</span>}
             {tab === 'notes' && <span>📝</span>}
+            {tab === 'agent' && <span>🤖</span>}
             {tab.charAt(0).toUpperCase() + tab.slice(1)}
             {tab === 'dashboard' && dashboardData?.alerts.count ? (
               <span style={{
@@ -574,6 +575,14 @@ export default function CareCircleDetail() {
           vaultData={vaultData}
           setVaultData={setVaultData}
           canAddNotes={canAddNotes}
+        />
+      )}
+
+      {/* Agent Tab */}
+      {activeTab === 'agent' && circle && (
+        <AgentSetupTab
+          circleId={id!}
+          patientName={circle.elderlyName || circle.name}
         />
       )}
 

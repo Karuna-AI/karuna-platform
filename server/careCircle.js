@@ -3142,6 +3142,212 @@ router.post('/circles/:circleId/agent/query', agentRateLimiter, authMiddleware, 
   }
 });
 
+// ── Personal AI Agent config routes ──────────────────────────────────────────
+// GET  /circles/:circleId/agent-config   → fetch saved agent config
+// PUT  /circles/:circleId/agent-config   → upsert agent config
+// POST /circles/:circleId/agent-config/test → test connectivity
+// POST /circles/:circleId/agent/extract-vault → vision: image → structured vault data
+
+router.get('/circles/:circleId/agent-config', authMiddleware, requireVerifiedEmail, async (req, res) => {
+  try {
+    const { circleId } = req.params;
+    const member = await db.query(
+      'SELECT role FROM circle_members WHERE circle_id=$1 AND user_id=$2',
+      [circleId, req.user.id]
+    );
+    if (member.rows.length === 0) return res.status(403).json({ error: 'Not a member' });
+    const result = await db.query(
+      'SELECT id, agent_type, webhook_url, model, permissions, context, is_active, last_tested_at, last_test_result FROM circle_agents WHERE circle_id=$1',
+      [circleId]
+    );
+    // Never return the api_key — mask it
+    const config = result.rows[0] || null;
+    if (config) config.hasApiKey = true; // signal that a key is stored
+    res.json({ config });
+  } catch (err) {
+    console.error('[agent-config] GET error:', err.message);
+    res.status(500).json({ error: 'Failed to load agent config' });
+  }
+});
+
+router.put('/circles/:circleId/agent-config', authMiddleware, requireVerifiedEmail, async (req, res) => {
+  try {
+    const { circleId } = req.params;
+    const member = await db.query(
+      'SELECT role FROM circle_members WHERE circle_id=$1 AND user_id=$2',
+      [circleId, req.user.id]
+    );
+    if (member.rows.length === 0) return res.status(403).json({ error: 'Not a member' });
+    const { role } = member.rows[0];
+    if (!ROLE_PERMISSIONS[role]?.canEditCircle && role !== 'owner' && role !== 'admin') {
+      return res.status(403).json({ error: 'Only owners can configure the agent' });
+    }
+    const { agentType, apiKey, webhookUrl, model, permissions, context, isActive } = req.body;
+    if (!agentType) return res.status(400).json({ error: 'agentType is required' });
+
+    // Upsert
+    const existing = await db.query('SELECT id, api_key FROM circle_agents WHERE circle_id=$1', [circleId]);
+    let result;
+    if (existing.rows.length > 0) {
+      // Keep existing key if no new one provided
+      const keyToStore = apiKey || existing.rows[0].api_key;
+      result = await db.query(
+        `UPDATE circle_agents
+         SET agent_type=$2, api_key=COALESCE($3, api_key), webhook_url=$4, model=$5,
+             permissions=$6, context=$7, is_active=$8, updated_at=CURRENT_TIMESTAMP
+         WHERE circle_id=$1
+         RETURNING id, agent_type, webhook_url, model, permissions, context, is_active`,
+        [circleId, agentType, keyToStore || null, webhookUrl || null, model || null,
+         JSON.stringify(permissions || {}), JSON.stringify(context || {}), isActive !== false]
+      );
+    } else {
+      result = await db.query(
+        `INSERT INTO circle_agents (circle_id, agent_type, api_key, webhook_url, model, permissions, context, is_active)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+         RETURNING id, agent_type, webhook_url, model, permissions, context, is_active`,
+        [circleId, agentType, apiKey || null, webhookUrl || null, model || null,
+         JSON.stringify(permissions || {}), JSON.stringify(context || {}), isActive !== false]
+      );
+    }
+    res.json({ success: true, config: { ...result.rows[0], hasApiKey: !!(apiKey || existing.rows[0]?.api_key) } });
+  } catch (err) {
+    console.error('[agent-config] PUT error:', err.message);
+    res.status(500).json({ error: 'Failed to save agent config' });
+  }
+});
+
+router.post('/circles/:circleId/agent-config/test', authMiddleware, requireVerifiedEmail, async (req, res) => {
+  try {
+    const { circleId } = req.params;
+    const member = await db.query(
+      'SELECT role FROM circle_members WHERE circle_id=$1 AND user_id=$2',
+      [circleId, req.user.id]
+    );
+    if (member.rows.length === 0) return res.status(403).json({ error: 'Not a member' });
+
+    const configResult = await db.query(
+      'SELECT agent_type, api_key, webhook_url, model FROM circle_agents WHERE circle_id=$1',
+      [circleId]
+    );
+    if (configResult.rows.length === 0) return res.status(404).json({ error: 'No agent configured' });
+    const { agent_type, api_key, webhook_url, model } = configResult.rows[0];
+
+    let testOk = false;
+    let testMessage = '';
+    try {
+      if (agent_type === 'custom_webhook') {
+        if (!webhook_url) throw new Error('No webhook URL configured');
+        const testResp = await axios.post(webhook_url, { type: 'ping', circleId }, { timeout: 10000 });
+        testOk = testResp.status === 200;
+        testMessage = testOk ? 'Webhook responded successfully' : 'Webhook returned non-200';
+      } else {
+        // Test by making a minimal API call
+        const testReply = await careAgent.query({
+          circle: { care_recipient_name: 'Test', preferred_language: 'English' },
+          vaultData: {},
+          message: 'Reply with just the word: OK',
+          provider: agent_type === 'claude_duet' ? 'anthropic' : agent_type === 'gemini_personal' ? 'gemini' : 'openai',
+          apiKey: api_key,
+          model,
+        });
+        testOk = typeof testReply === 'string' && testReply.length > 0;
+        testMessage = testOk ? 'Agent responded successfully' : 'Agent returned empty response';
+      }
+    } catch (testErr) {
+      testMessage = testErr.message || 'Connection failed';
+    }
+
+    await db.query(
+      'UPDATE circle_agents SET last_tested_at=CURRENT_TIMESTAMP, last_test_result=$2 WHERE circle_id=$1',
+      [circleId, testOk ? 'success' : 'failed']
+    );
+    res.json({ success: testOk, message: testMessage });
+  } catch (err) {
+    console.error('[agent-config] test error:', err.message);
+    res.status(500).json({ error: 'Test failed' });
+  }
+});
+
+// POST /circles/:circleId/agent/extract-vault
+// Accepts { text, imageBase64?, mimeType? } — uses Claude Vision to extract
+// structured vault data from a photo (insurance card, prescription, contacts).
+router.post('/circles/:circleId/agent/extract-vault', agentRateLimiter, authMiddleware, requireVerifiedEmail, async (req, res) => {
+  try {
+    const { circleId } = req.params;
+    const member = await db.query(
+      'SELECT role FROM circle_members WHERE circle_id=$1 AND user_id=$2',
+      [circleId, req.user.id]
+    );
+    if (member.rows.length === 0) return res.status(403).json({ error: 'Not a member' });
+
+    const { text, imageBase64, mimeType } = req.body;
+    if (!text && !imageBase64) return res.status(400).json({ error: 'text or imageBase64 is required' });
+
+    const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
+    if (!ANTHROPIC_API_KEY) return res.status(503).json({ error: 'Vision AI not configured (ANTHROPIC_API_KEY missing)' });
+
+    const systemPrompt = `You are a care data extraction assistant for Karuna, a family caregiving app.
+Given a caregiver's instruction and optionally an image (insurance card, prescription, contact card, medical document, or handwritten note), extract structured data and return it as JSON.
+
+IMPORTANT: Return ONLY valid JSON — no markdown, no explanation, just the JSON object.
+
+Output schema:
+{
+  "intent": "add_contact" | "add_medication" | "add_document" | "add_doctor" | "add_account" | "unknown",
+  "confidence": 0.0–1.0,
+  "data": {
+    // For add_contact:  { name, relationship, phone, isEmergency }
+    // For add_medication: { name, dosage, frequency, timing, notes }
+    // For add_document: { type, title, description, expiryDate }
+    // For add_doctor: { name, specialty, hospital, phone }
+    // For add_account: { name, type, institution, accountNumber, nominee }
+  },
+  "explanation": "one sentence explaining what was found"
+}
+
+If you cannot determine the intent or extract enough data, set intent to "unknown" and explain why.`;
+
+    const userContent = [];
+    if (imageBase64 && mimeType) {
+      userContent.push({
+        type: 'image',
+        source: { type: 'base64', media_type: mimeType, data: imageBase64 },
+      });
+    }
+    userContent.push({ type: 'text', text: text || 'What information can you extract from this image for a care vault?' });
+
+    const response = await axios.post(
+      'https://api.anthropic.com/v1/messages',
+      {
+        model: process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5',
+        max_tokens: 1024,
+        system: systemPrompt,
+        messages: [{ role: 'user', content: userContent }],
+      },
+      {
+        headers: { 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        timeout: 30000,
+      }
+    );
+
+    const rawText = response.data.content[0]?.text || '';
+    let extracted;
+    try {
+      // Strip any accidental markdown code fences
+      const cleaned = rawText.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/, '').trim();
+      extracted = JSON.parse(cleaned);
+    } catch {
+      return res.status(422).json({ error: 'Could not parse AI response', raw: rawText });
+    }
+
+    res.json({ success: true, extracted });
+  } catch (err) {
+    console.error('[extract-vault] error:', err?.response?.data || err.message);
+    const isKeyError = err.message?.includes('API_KEY') || err.response?.status === 401;
+    res.status(isKeyError ? 503 : 500).json({ error: isKeyError ? 'Vision AI not configured' : 'Extraction failed' });
+  }
+});
+
 // Export
 module.exports = {
   router,
