@@ -2280,7 +2280,7 @@ router.post('/circles/:circleId/vault/medications', ...vaultWriteRoute({
     name: b.name,
     dosage: b.dosage || null,
     frequency: b.frequency || null,
-    timing: b.timing ? JSON.stringify(b.timing) : null,
+    timing: Array.isArray(b.timing) ? b.timing : (b.timing ? [b.timing] : null),
     instructions: b.instructions || null,
   }),
 }));
