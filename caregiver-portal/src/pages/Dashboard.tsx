@@ -1,18 +1,25 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import type { CareCircle } from '../types';
 import SetupWizard from '../components/SetupWizard';
 
 export default function Dashboard() {
-  const { user } = useAuth();
+  const { user, emailVerified } = useAuth();
   const [circles, setCircles] = useState<CareCircle[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showWizard, setShowWizard] = useState(false);
+  const [verificationSent, setVerificationSent] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
 
   useEffect(() => {
     loadCircles();
+    // Auto-open wizard after fresh registration
+    if (searchParams.get('setup') === '1') {
+      setShowWizard(true);
+      setSearchParams({}, { replace: true });
+    }
   }, []);
 
   const loadCircles = async () => {
@@ -28,6 +35,11 @@ export default function Dashboard() {
     setShowWizard(false);
   };
 
+  const handleResendVerification = async () => {
+    const result = await api.resendVerificationEmail();
+    if (result.success) setVerificationSent(true);
+  };
+
   if (isLoading) {
     return (
       <div className="loading">
@@ -38,6 +50,16 @@ export default function Dashboard() {
 
   return (
     <div className="container" style={{ padding: '2rem 1rem' }}>
+      {!emailVerified && (
+        <div className="alert alert-warning" style={{ marginBottom: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span>Please verify your email address to unlock all features.</span>
+          {verificationSent ? (
+            <span style={{ fontWeight: 500, color: 'var(--success)' }}>Email sent!</span>
+          ) : (
+            <button className="btn btn-sm btn-secondary" onClick={handleResendVerification}>Resend email</button>
+          )}
+        </div>
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
         <div>
           <h1 style={{ marginBottom: '0.25rem' }}>Welcome, {user?.name}</h1>

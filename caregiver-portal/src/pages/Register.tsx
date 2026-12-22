@@ -54,7 +54,7 @@ export default function Register() {
     if (result.success) {
       const searchParams = new URLSearchParams(window.location.search);
       const redirectParam = searchParams.get('redirect');
-      navigate(redirectParam || '/', { replace: true });
+      navigate(redirectParam || '/?setup=1', { replace: true });
     } else {
       setError(result.error || 'Registration failed');
     }

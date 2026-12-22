@@ -1374,9 +1374,9 @@ router.post('/auth/delete-account', gdprRateLimiter, authMiddleware, async (req,
 // ============================================================================
 
 // Create a new care circle
-router.post('/circles', authMiddleware, requireVerifiedEmail, async (req, res) => {
+router.post('/circles', authMiddleware, async (req, res) => {
   try {
-    const { name, elderlyName } = req.body;
+    const { name, elderlyName, whatsappNumber, preferredLanguage } = req.body;
 
     if (!name || !elderlyName) {
       return res.status(400).json({ error: 'Name and elderly name are required' });
@@ -1386,10 +1386,10 @@ router.post('/circles', authMiddleware, requireVerifiedEmail, async (req, res) =
     const result = await db.transaction(async (client) => {
       // Create the circle
       const circleResult = await client.query(
-        `INSERT INTO care_circles (name, care_recipient_name)
-         VALUES ($1, $2)
+        `INSERT INTO care_circles (name, care_recipient_name, whatsapp_number, preferred_language)
+         VALUES ($1, $2, $3, $4)
          RETURNING *`,
-        [name, elderlyName]
+        [name, elderlyName, whatsappNumber || null, preferredLanguage || null]
       );
 
       const circle = circleResult.rows[0];
