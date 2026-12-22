@@ -241,11 +241,29 @@ class ApiService {
     }
   }
 
+  async addVaultDoctor(circleId: string, data: {
+    name: string;
+    specialty?: string;
+    hospital?: string;
+    phone?: string;
+    email?: string;
+    notes?: string;
+  }): Promise<ApiResponse<Record<string, unknown>>> {
+    try {
+      const response = await this.client.post(`/care/circles/${circleId}/vault/doctors`, data);
+      return { success: true, data: response.data.doctor };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to add doctor' };
+    }
+  }
+
   async addVaultContact(circleId: string, data: {
     name: string;
     relationship?: string;
     phone?: string;
     isPrimary?: boolean;
+    isEmergency?: boolean;
   }): Promise<ApiResponse<Record<string, unknown>>> {
     try {
       const response = await this.client.post(`/care/circles/${circleId}/vault/contacts`, data);
@@ -698,9 +716,9 @@ class ApiService {
     }
   }
 
-  async queryAgent(circleId: string, message: string): Promise<ApiResponse<{ reply: string; provider: string }>> {
+  async queryAgent(circleId: string, message: string, provider?: string): Promise<ApiResponse<{ reply: string; provider: string }>> {
     try {
-      const response = await this.client.post(`/care/circles/${circleId}/agent/query`, { message });
+      const response = await this.client.post(`/care/circles/${circleId}/agent/query`, { message, ...(provider ? { provider } : {}) });
       return { success: true, data: response.data };
     } catch (error) {
       const axiosError = error as AxiosError<{ error: string }>;

@@ -2711,7 +2711,7 @@ const agentRateLimiter = rateLimit({
 router.post('/circles/:circleId/agent/query', agentRateLimiter, authMiddleware, async (req, res) => {
   try {
     const { circleId } = req.params;
-    const { message } = req.body;
+    const { message, provider } = req.body;
 
     if (!message || typeof message !== 'string' || message.trim().length === 0) {
       return res.status(400).json({ error: 'message is required' });
@@ -2769,11 +2769,13 @@ router.post('/circles/:circleId/agent/query', agentRateLimiter, authMiddleware, 
       documents: documents.rows,
     };
 
-    const reply = await careAgent.query({ circle, vaultData, message: message.trim() });
+    const allowedProviders = ['anthropic', 'openai', 'gemini'];
+    const resolvedProvider = allowedProviders.includes(provider) ? provider : (process.env.AI_PROVIDER || 'anthropic');
+    const reply = await careAgent.query({ circle, vaultData, message: message.trim(), provider: resolvedProvider });
 
     res.json({
       reply,
-      provider: process.env.AI_PROVIDER || 'anthropic',
+      provider: resolvedProvider,
     });
   } catch (error) {
     console.error('Agent query error:', error?.response?.data || error.message);

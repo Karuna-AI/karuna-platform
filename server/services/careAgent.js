@@ -165,11 +165,12 @@ async function callGemini(systemPrompt, userMessage) {
 
 // ── Main query function ───────────────────────────────────────────────────────
 
-async function query({ circle, vaultData, message }) {
+async function query({ circle, vaultData, message, provider }) {
   const ctx = buildCareContext(circle, vaultData);
   const systemPrompt = buildSystemPrompt(ctx);
+  const resolvedProvider = provider || PROVIDER;
 
-  switch (PROVIDER) {
+  switch (resolvedProvider) {
     case 'openai':
       return callOpenAI(systemPrompt, message);
     case 'gemini':
