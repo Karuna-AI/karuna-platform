@@ -273,6 +273,8 @@ export function VaultTab({
   canViewSensitive,
   canEditMedications,
   canEditContacts,
+  canEditAccounts,
+  canEditDocuments,
   onRefresh,
 }: VaultTabProps) {
   const [showAddMed, setShowAddMed] = useState(false);
