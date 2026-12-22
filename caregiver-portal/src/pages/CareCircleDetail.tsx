@@ -54,6 +54,8 @@ export default function CareCircleDetail() {
   const canAddNotes = currentMember?.permissions.canAddNotes;
   const canViewVault = currentMember?.permissions.canViewVault;
   const canViewSensitive = currentMember?.permissions.canViewSensitive;
+  const canEditMedications = currentMember?.permissions.canEditMedications;
+  const canEditContacts = currentMember?.permissions.canEditContacts;
 
   const { isConnected, subscribe } = useWebSocket(id);
 
@@ -549,10 +551,14 @@ export default function CareCircleDetail() {
       {/* Vault Tab */}
       {activeTab === 'vault' && (
         <VaultTab
+          circleId={id!}
           vaultData={vaultData}
           isVaultLoading={isVaultLoading}
           canViewVault={canViewVault}
           canViewSensitive={canViewSensitive}
+          canEditMedications={canEditMedications}
+          canEditContacts={canEditContacts}
+          onRefresh={loadVaultData}
         />
       )}
 
