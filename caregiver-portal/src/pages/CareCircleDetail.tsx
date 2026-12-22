@@ -6,6 +6,7 @@ import api from '../services/api';
 import type { CareCircle, CareCircleMember, SyncData, DashboardData } from '../types';
 import { AlertsPanel, HealthCard, AdherenceCard, ActivityMonitor, RecoveryRequests, ApprovalsPanel } from '../components/dashboard';
 import { OverviewTab, MembersTab, VaultTab, NotesTab } from '../components/circle';
+import AgentChat from '../components/circle/AgentChat';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { useWebSocket } from '../hooks/useWebSocket';
 
@@ -573,6 +574,14 @@ export default function CareCircleDetail() {
           vaultData={vaultData}
           setVaultData={setVaultData}
           canAddNotes={canAddNotes}
+        />
+      )}
+
+      {/* AI Agent — floating chat button on all tabs */}
+      {circle && (
+        <AgentChat
+          circleId={id!}
+          patientName={circle.elderlyName || circle.name || 'your parent'}
         />
       )}
 
