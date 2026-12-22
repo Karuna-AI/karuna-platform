@@ -507,6 +507,13 @@ class ApiService {
       if (data && Array.isArray(data.notes)) {
         data.notes = data.notes.map(normalizeNote);
       }
+      // Contacts come back with is_emergency (snake_case); normalize to camelCase.
+      if (data && Array.isArray(data.contacts)) {
+        data.contacts = data.contacts.map((c: any) => ({
+          ...c,
+          isEmergency: c.isEmergency ?? c.is_emergency,
+        }));
+      }
       return { success: true, data };
     } catch (error) {
       const axiosError = error as AxiosError<{ error: string }>;
