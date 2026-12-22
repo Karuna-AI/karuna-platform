@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import type { SyncData } from '../../types';
 import api from '../../services/api';
 import { formatDate } from './utils';
@@ -325,18 +325,38 @@ function AddInsuranceForm({ circleId, onSaved }: { circleId: string; onSaved: ()
   );
 }
 
+function parseLinesIntoAccounts(raw: string) {
+  return raw
+    .split('\n')
+    .map(l => l.trim())
+    .filter(Boolean)
+    .map(line => {
+      // Accept tab, comma, pipe, semicolon, or multiple spaces as separators
+      const parts = line.split(/[\t,|;]|  +/).map(p => p.trim()).filter(Boolean);
+      return { name: parts[0] || '', type: (parts[1] || 'other').toLowerCase(), accountNumber: parts[2] || '' };
+    })
+    .filter(item => item.name);
+}
+
 function ImportFromNotesPanel({ circleId, onSaved }: { circleId: string; onSaved: () => void }) {
   const [text, setText] = useState('');
   const [parsed, setParsed] = useState<Array<{ name: string; type: string; accountNumber: string }>>([]);
   const [saving, setSaving] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
-  const handleParse = () => {
-    const lines = text.split('\n').filter(l => l.trim());
-    const items = lines.map(line => {
-      const parts = line.split(/[\t,|]/).map(p => p.trim());
-      return { name: parts[0] || '', type: (parts[1] || 'other').toLowerCase(), accountNumber: parts[2] || '' };
-    }).filter(item => item.name);
-    setParsed(items);
+  const handleParse = () => setParsed(parseLinesIntoAccounts(text));
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const content = ev.target?.result as string;
+      setText(content);
+      setParsed(parseLinesIntoAccounts(content));
+    };
+    reader.readAsText(file);
+    e.target.value = '';
   };
 
   const handleSaveAll = async () => {
@@ -356,8 +376,12 @@ function ImportFromNotesPanel({ circleId, onSaved }: { circleId: string; onSaved
 
   return (
     <div style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: '8px', marginTop: '1rem' }}>
-      <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.5rem' }}>
-        Paste account list — one per line, format: <code style={{ fontSize: '0.75rem' }}>Name, Type, Account Number</code> (tab, comma, or pipe separated)
+      <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.25rem' }}>
+        Paste or upload a list — one account per line:
+        <code style={{ fontSize: '0.75rem', marginLeft: '4px' }}>Name, Type, Account Number</code>
+      </p>
+      <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.5rem' }}>
+        Works with iPhone Notes (share → copy), Google Sheets (copy & paste cells), or a CSV file export.
       </p>
       <textarea
         className="form-input"
@@ -367,6 +391,7 @@ function ImportFromNotesPanel({ circleId, onSaved }: { circleId: string; onSaved
         rows={4}
         style={{ width: '100%', marginBottom: '0.5rem', fontFamily: 'monospace', fontSize: '0.8rem', resize: 'vertical' }}
       />
+      <input ref={fileRef} type="file" accept=".csv,.txt" style={{ display: 'none' }} onChange={handleFileUpload} />
       {parsed.length > 0 && (
         <div style={{ marginBottom: '0.75rem', padding: '0.5rem', background: 'var(--bg-primary)', borderRadius: '6px' }}>
           <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '0.25rem' }}>Found {parsed.length} items:</p>
@@ -377,7 +402,10 @@ function ImportFromNotesPanel({ circleId, onSaved }: { circleId: string; onSaved
           ))}
         </div>
       )}
-      <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+      <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+        <button className="btn btn-secondary btn-sm" onClick={() => fileRef.current?.click()}>
+          Upload CSV / .txt
+        </button>
         {parsed.length === 0 ? (
           <button className="btn btn-secondary btn-sm" onClick={handleParse} disabled={!text.trim()}>Parse</button>
         ) : (
