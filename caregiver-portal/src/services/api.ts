@@ -285,6 +285,41 @@ class ApiService {
     }
   }
 
+  async addVaultAccount(circleId: string, data: {
+    name: string;
+    type: string;
+    institution?: string;
+    accountNumber?: string;
+    ifscCode?: string;
+    branch?: string;
+    nominee?: string;
+    notes?: string;
+  }): Promise<ApiResponse<Record<string, unknown>>> {
+    try {
+      const response = await this.client.post(`/care/circles/${circleId}/vault/accounts`, data);
+      return { success: true, data: response.data.account };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to add account' };
+    }
+  }
+
+  async addVaultDocument(circleId: string, data: {
+    title: string;
+    type: string;
+    description?: string;
+    expiryDate?: string;
+    isSensitive?: boolean;
+  }): Promise<ApiResponse<Record<string, unknown>>> {
+    try {
+      const response = await this.client.post(`/care/circles/${circleId}/vault/documents`, data);
+      return { success: true, data: response.data.document };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to add document' };
+    }
+  }
+
   async getCareCircles(): Promise<ApiResponse<CareCircle[]>> {
     try {
       const response = await this.client.get('/care/circles');

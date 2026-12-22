@@ -56,6 +56,8 @@ export default function CareCircleDetail() {
   const canViewSensitive = currentMember?.permissions.canViewSensitive;
   const canEditMedications = currentMember?.permissions.canEditMedications;
   const canEditContacts = currentMember?.permissions.canEditContacts;
+  const canEditAccounts = currentMember?.permissions.canEditAccounts;
+  const canEditDocuments = currentMember?.permissions.canEditDocuments;
 
   const { isConnected, subscribe } = useWebSocket(id);
 
@@ -558,6 +560,8 @@ export default function CareCircleDetail() {
           canViewSensitive={canViewSensitive}
           canEditMedications={canEditMedications}
           canEditContacts={canEditContacts}
+          canEditAccounts={canEditAccounts}
+          canEditDocuments={canEditDocuments}
           onRefresh={loadVaultData}
         />
       )}
