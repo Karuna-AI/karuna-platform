@@ -764,6 +764,46 @@ class ApiService {
     }
   }
 
+  async getAgentConfig(circleId: string): Promise<ApiResponse<AgentConfig | null>> {
+    try {
+      const response = await this.client.get(`/care/circles/${circleId}/agent-config`);
+      return { success: true, data: response.data.config };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to load agent config' };
+    }
+  }
+
+  async saveAgentConfig(circleId: string, config: Partial<AgentConfig> & { apiKey?: string }): Promise<ApiResponse<AgentConfig>> {
+    try {
+      const response = await this.client.put(`/care/circles/${circleId}/agent-config`, config);
+      return { success: true, data: response.data.config };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to save agent config' };
+    }
+  }
+
+  async testAgentConfig(circleId: string): Promise<ApiResponse<{ message: string }>> {
+    try {
+      const response = await this.client.post(`/care/circles/${circleId}/agent-config/test`);
+      return { success: true, data: response.data };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Test failed' };
+    }
+  }
+
+  async extractVaultFromImage(circleId: string, text: string, imageBase64?: string, mimeType?: string): Promise<ApiResponse<VaultExtractResult>> {
+    try {
+      const response = await this.client.post(`/care/circles/${circleId}/agent/extract-vault`, { text, imageBase64, mimeType });
+      return { success: true, data: response.data.extracted };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Extraction failed' };
+    }
+  }
+
   async deleteVaultItem(circleId: string, table: string, itemId: string): Promise<ApiResponse<void>> {
     try {
       await this.client.delete(`/care/circles/${circleId}/vault/${table}/${itemId}`);
@@ -781,6 +821,16 @@ class ApiService {
     } catch (error) {
       const axiosError = error as AxiosError<{ error: string }>;
       return { success: false, error: axiosError.response?.data?.error || 'Failed to update' };
+    }
+  }
+
+  async addVaultItem(circleId: string, table: string, data: Record<string, any>): Promise<ApiResponse<unknown>> {
+    try {
+      const response = await this.client.post(`/care/circles/${circleId}/vault/${table}`, data);
+      return { success: true, data: response.data };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to add item' };
     }
   }
 
@@ -806,6 +856,33 @@ export interface OwnedCircleSummary {
   id: string;
   name: string;
   memberCount: number;
+}
+
+export interface AgentConfig {
+  id?: string;
+  agentType: string;
+  webhookUrl?: string;
+  model?: string;
+  hasApiKey?: boolean;
+  permissions: {
+    book_rides?: boolean;
+    order_food?: boolean;
+    pharmacy_refills?: boolean;
+    online_shopping?: boolean;
+    appointments?: boolean;
+    financial_transactions?: boolean;
+  };
+  context: Record<string, string>;
+  isActive: boolean;
+  lastTestedAt?: string;
+  lastTestResult?: 'success' | 'failed';
+}
+
+export interface VaultExtractResult {
+  intent: 'add_contact' | 'add_medication' | 'add_document' | 'add_doctor' | 'add_account' | 'unknown';
+  confidence: number;
+  data: Record<string, unknown>;
+  explanation: string;
 }
 
 export const api = new ApiService();

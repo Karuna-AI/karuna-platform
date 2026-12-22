@@ -2,6 +2,7 @@ import { useState, useRef } from 'react';
 import type { SyncData } from '../../types';
 import api from '../../services/api';
 import { formatDate } from './utils';
+import { VaultAssistant } from './VaultAssistant';
 
 interface VaultTabProps {
   circleId: string;
@@ -639,6 +640,9 @@ export function VaultTab({
             </div>
           ) : vaultData ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+          {/* Smart vault fill */}
+          <VaultAssistant circleId={circleId} patientName="" onVaultUpdated={onRefresh} />
+
           {/* Medications */}
           <div className="card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
