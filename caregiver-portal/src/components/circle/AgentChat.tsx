@@ -104,7 +104,15 @@ export default function AgentChat({ circleId, patientName }: AgentChatProps) {
     if (result.success && result.data) {
       setMessages(prev => [...prev, { role: 'assistant', text: result.data!.reply }]);
     } else {
-      setMessages(prev => [...prev, { role: 'assistant', text: 'Sorry, I couldn\'t get a response right now. Please try again.' }]);
+      const isNotConfigured = result.error?.toLowerCase().includes('not configured') || result.error?.toLowerCase().includes('api key');
+      if (isNotConfigured) {
+        // Clear cached provider so the selector is shown again
+        localStorage.removeItem(storageKey);
+        setProvider(null);
+        setMessages([]);
+      } else {
+        setMessages(prev => [...prev, { role: 'assistant', text: 'Sorry, I couldn\'t get a response right now. Please try again.' }]);
+      }
     }
     setLoading(false);
   }
