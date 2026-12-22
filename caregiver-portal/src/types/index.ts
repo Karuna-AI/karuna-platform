@@ -41,6 +41,9 @@ export interface RolePermissions {
   canViewSensitive: boolean;
   canEditMedications: boolean;
   canEditContacts: boolean;
+  canEditAccounts: boolean;
+  canViewDocuments: boolean;
+  canEditDocuments: boolean;
   canInviteMembers: boolean;
   canRemoveMembers: boolean;
   canEditCircle: boolean;
@@ -64,10 +67,13 @@ export interface CareCircleInvitation {
 // Vault Types (read-only view for caregivers)
 export interface VaultAccount {
   id: string;
-  type: 'bank' | 'pension' | 'insurance' | 'utility' | 'subscription' | 'other';
+  type: 'bank' | 'pension' | 'insurance' | 'investment' | 'upi' | 'mobile_app' | 'credit_card' | 'utility' | 'subscription' | 'other';
   name: string;
+  institution?: string;
   accountNumber?: string;
   ifscCode?: string;
+  branch?: string;
+  nominee?: string;
   balance?: number;
   notes?: string;
   documents?: string[];
@@ -145,9 +151,12 @@ export interface VaultNote {
 
 export interface VaultDocument {
   id: string;
-  name: string;
-  type: 'id' | 'medical' | 'financial' | 'legal' | 'other';
+  title: string;
+  name?: string;
+  type: 'aadhaar' | 'pan' | 'passport' | 'voter_id' | 'driving_license' | 'id_proof' | 'medical_record' | 'insurance' | 'legal' | 'property' | 'other';
   description?: string;
+  expiryDate?: string;
+  isSensitive?: boolean;
   fileUri?: string;
   thumbnail?: string;
   createdAt: string;

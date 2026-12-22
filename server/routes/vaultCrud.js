@@ -373,7 +373,7 @@ router.delete('/circles/:circleId/vault/appointments/:appointmentId', authMiddle
 // --- Accounts ---
 
 // Create account
-router.post('/circles/:circleId/vault/accounts', authMiddleware, requireVerifiedEmail, requirePermission('canEditAccounts'), requireVaultCapacity('vault_accounts'), async (req, res) => {
+router.post('/circles/:circleId/vault/accounts', authMiddleware, requirePermission('canEditAccounts'), requireVaultCapacity('vault_accounts'), async (req, res) => {
   try {
     const { circleId } = req.params;
     const { name, type, institution, accountNumber, ifscCode, branch, nominee, notes } = req.body;
@@ -455,7 +455,7 @@ router.delete('/circles/:circleId/vault/accounts/:accountId', authMiddleware, re
 // --- Documents ---
 
 // Create document
-router.post('/circles/:circleId/vault/documents', authMiddleware, requireVerifiedEmail, requirePermission('canEditDocuments'), requireVaultCapacity('vault_documents'), async (req, res) => {
+router.post('/circles/:circleId/vault/documents', authMiddleware, requirePermission('canEditDocuments'), requireVaultCapacity('vault_documents'), async (req, res) => {
   try {
     const { circleId } = req.params;
     const { title, name, type, description, fileName, fileType, fileSize, fileData, expiryDate, isSensitive } = req.body;
