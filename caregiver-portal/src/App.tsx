@@ -13,6 +13,7 @@ import AcceptInvitation from './pages/AcceptInvitation';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import ErrorBoundary from './components/ErrorBoundary';
+import VerifyEmail from './pages/VerifyEmail';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -107,6 +108,9 @@ function AppRoutes() {
 
       {/* Invitation route (semi-public) */}
       <Route path="/invite/:token" element={<AcceptInvitation />} />
+
+      {/* Email verification (always public — link arrives via email) */}
+      <Route path="/verify-email/:token" element={<VerifyEmail />} />
 
       {/* Protected routes */}
       <Route

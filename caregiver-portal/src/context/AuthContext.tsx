@@ -17,6 +17,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     token: null,
     isAuthenticated: false,
     isLoading: true,
+    emailVerified: false,
   });
 
   useEffect(() => {
@@ -25,7 +26,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const handleUnauthorized = () => {
-      setState({ user: null, token: null, isAuthenticated: false, isLoading: false });
+      setState({ user: null, token: null, isAuthenticated: false, isLoading: false, emailVerified: false });
     };
     window.addEventListener('karuna:auth:unauthorized', handleUnauthorized);
     return () => window.removeEventListener('karuna:auth:unauthorized', handleUnauthorized);
@@ -42,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         token: null,
         isAuthenticated: true,
         isLoading: false,
+        emailVerified: (result.data as any).emailVerified ?? false,
       });
     } else {
       setState({
@@ -49,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         token: null,
         isAuthenticated: false,
         isLoading: false,
+        emailVerified: false,
       });
     }
   };
@@ -63,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         token,
         isAuthenticated: true,
         isLoading: false,
+        emailVerified: (result.data as any).emailVerified ?? false,
       });
       return { success: true };
     }
@@ -79,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         token,
         isAuthenticated: true,
         isLoading: false,
+        emailVerified: (result.data as any).emailVerified ?? false,
       });
       return { success: true };
     }
@@ -92,6 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       token: null,
       isAuthenticated: false,
       isLoading: false,
+      emailVerified: false,
     });
   }, []);
 

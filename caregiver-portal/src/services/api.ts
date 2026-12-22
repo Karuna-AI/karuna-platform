@@ -206,6 +206,8 @@ class ApiService {
   async createCareCircle(data: {
     name: string;
     elderlyName: string;
+    whatsappNumber?: string;
+    preferredLanguage?: string;
   }): Promise<ApiResponse<CareCircle>> {
     try {
       const response = await this.client.post('/care/circles', data);
@@ -216,6 +218,69 @@ class ApiService {
       return {
         success: false,
         error: axiosError.response?.data?.error || 'Failed to create care circle',
+      };
+    }
+  }
+
+  async addVaultMedication(circleId: string, data: {
+    name: string;
+    dosage?: string;
+    frequency?: string;
+    timing?: string[];
+    instructions?: string;
+  }): Promise<ApiResponse<Record<string, unknown>>> {
+    try {
+      const response = await this.client.post(`/care/circles/${circleId}/vault/medications`, data);
+      return { success: true, data: response.data.medication };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return {
+        success: false,
+        error: axiosError.response?.data?.error || 'Failed to add medication',
+      };
+    }
+  }
+
+  async addVaultContact(circleId: string, data: {
+    name: string;
+    relationship?: string;
+    phone?: string;
+    isPrimary?: boolean;
+  }): Promise<ApiResponse<Record<string, unknown>>> {
+    try {
+      const response = await this.client.post(`/care/circles/${circleId}/vault/contacts`, data);
+      return { success: true, data: response.data.contact };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return {
+        success: false,
+        error: axiosError.response?.data?.error || 'Failed to add contact',
+      };
+    }
+  }
+
+  async verifyEmail(token: string): Promise<ApiResponse<{ emailVerified: boolean }>> {
+    try {
+      const response = await this.client.post(`/care/auth/verify-email/${token}`);
+      return { success: true, data: response.data };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return {
+        success: false,
+        error: axiosError.response?.data?.error || 'Email verification failed',
+      };
+    }
+  }
+
+  async resendVerificationEmail(): Promise<ApiResponse<null>> {
+    try {
+      await this.client.post('/care/auth/resend-verification');
+      return { success: true, data: null };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return {
+        success: false,
+        error: axiosError.response?.data?.error || 'Failed to resend verification email',
       };
     }
   }

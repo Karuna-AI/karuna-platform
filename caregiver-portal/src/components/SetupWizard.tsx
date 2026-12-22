@@ -75,9 +75,9 @@ export function SetupWizard({ onComplete, onCancel }: SetupWizardProps) {
     const result = await api.createCareCircle({
       name: data.circleName,
       elderlyName: data.elderlyName,
-      ...(data.whatsappNumber && { whatsappNumber: data.whatsappNumber }),
-      ...(data.preferredLanguage && { preferredLanguage: data.preferredLanguage }),
-    } as any);
+      whatsappNumber: data.whatsappNumber || undefined,
+      preferredLanguage: data.preferredLanguage || undefined,
+    });
 
     if (!result.success || !result.data) {
       setError(result.error || 'Failed to create care circle');
@@ -89,25 +89,21 @@ export function SetupWizard({ onComplete, onCancel }: SetupWizardProps) {
 
     // Best-effort: add first medicine and contact if provided
     if (data.medicine.name && circle.id) {
-      try {
-        await (api as any).addVaultMedication?.(circle.id, {
-          name: data.medicine.name,
-          dosage: data.medicine.dosage,
-          frequency: 'daily',
-          timing: [data.medicine.timing],
-        });
-      } catch { /* non-critical */ }
+      await api.addVaultMedication(circle.id, {
+        name: data.medicine.name,
+        dosage: data.medicine.dosage,
+        frequency: 'daily',
+        timing: [data.medicine.timing],
+      });
     }
 
     if (data.contact.name && data.contact.phone && circle.id) {
-      try {
-        await (api as any).addVaultContact?.(circle.id, {
-          name: data.contact.name,
-          relationship: data.contact.relationship || 'Family',
-          phone: data.contact.phone,
-          isEmergency: data.contact.isEmergency,
-        });
-      } catch { /* non-critical */ }
+      await api.addVaultContact(circle.id, {
+        name: data.contact.name,
+        relationship: data.contact.relationship || 'Family',
+        phone: data.contact.phone,
+        isPrimary: data.contact.isEmergency,
+      });
     }
 
     setIsSubmitting(false);

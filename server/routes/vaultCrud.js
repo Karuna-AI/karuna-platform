@@ -46,7 +46,7 @@ function requireVaultCapacity(table) {
 // --- Medications ---
 
 // Create medication
-router.post('/circles/:circleId/vault/medications', authMiddleware, requireVerifiedEmail, requirePermission('canEditMedications'), requireVaultCapacity('vault_medications'), async (req, res) => {
+router.post('/circles/:circleId/vault/medications', authMiddleware, requirePermission('canEditMedications'), requireVaultCapacity('vault_medications'), async (req, res) => {
   try {
     const { circleId } = req.params;
     const { name, dosage, frequency, timing, instructions, prescribingDoctor, pharmacy, refillDate, isActive } = req.body;
@@ -210,7 +210,7 @@ router.delete('/circles/:circleId/vault/doctors/:doctorId', authMiddleware, requ
 // --- Contacts ---
 
 // Create contact
-router.post('/circles/:circleId/vault/contacts', authMiddleware, requireVerifiedEmail, requirePermission('canEditContacts'), requireVaultCapacity('vault_contacts'), async (req, res) => {
+router.post('/circles/:circleId/vault/contacts', authMiddleware, requirePermission('canEditContacts'), requireVaultCapacity('vault_contacts'), async (req, res) => {
   try {
     const { circleId } = req.params;
     const { name, relationship, phone, email, address, isEmergency, notes } = req.body;
