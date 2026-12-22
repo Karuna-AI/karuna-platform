@@ -39,6 +39,8 @@ export interface RolePermissions {
   canViewVault: boolean;
   canEditVault: boolean;
   canViewSensitive: boolean;
+  canEditMedications: boolean;
+  canEditContacts: boolean;
   canInviteMembers: boolean;
   canRemoveMembers: boolean;
   canEditCircle: boolean;
