@@ -466,23 +466,25 @@ function AddDocumentForm({ circleId, onSaved }: { circleId: string; onSaved: () 
   const [type, setType] = useState('aadhaar');
   const [description, setDescription] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
+  const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const docType = DOCUMENT_TYPES.find((d) => d.value === type) || DOCUMENT_TYPES[0];
 
   const handleSave = async () => {
-    if (!description.trim()) { setError('Document number / reference is required'); return; }
+    if (!description.trim() && !file) { setError('Document number or file is required'); return; }
     setSaving(true); setError('');
     const result = await api.addVaultDocument(circleId, {
       title: docType.label,
       type,
-      description: description.trim(),
+      description: description.trim() || undefined,
       expiryDate: expiryDate || undefined,
       isSensitive: true,
+      file: file || undefined,
     });
     setSaving(false);
     if (result.success) {
-      setDescription(''); setExpiryDate('');
+      setDescription(''); setExpiryDate(''); setFile(null);
       onSaved();
     } else {
       setError(result.error || 'Failed to save');
@@ -492,7 +494,7 @@ function AddDocumentForm({ circleId, onSaved }: { circleId: string; onSaved: () 
   return (
     <div style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: '8px', marginTop: '1rem' }}>
       {error && <p style={{ color: 'var(--error)', marginBottom: '0.5rem', fontSize: '0.875rem' }}>{error}</p>}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: '0.5rem', alignItems: 'end' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '0.5rem', marginBottom: '0.75rem' }}>
         <div>
           <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Document type</label>
           <select className="form-input" value={type} onChange={(e) => { setType(e.target.value); setDescription(''); setExpiryDate(''); }} disabled={saving}>
@@ -500,7 +502,7 @@ function AddDocumentForm({ circleId, onSaved }: { circleId: string; onSaved: () 
           </select>
         </div>
         <div>
-          <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Number / Reference *</label>
+          <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Number / Reference</label>
           <input className="form-input" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={docType.placeholder} disabled={saving} />
         </div>
         {docType.hasExpiry ? (
@@ -509,8 +511,27 @@ function AddDocumentForm({ circleId, onSaved }: { circleId: string; onSaved: () 
             <input className="form-input" type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} disabled={saving} />
           </div>
         ) : <div />}
-        <button className="btn btn-primary" onClick={handleSave} disabled={saving} style={{ whiteSpace: 'nowrap' }}>
-          {saving ? 'Saving…' : 'Add'}
+        <div />
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', flexShrink: 0 }}>
+          Attach scan / photo (optional, max 5MB):
+        </label>
+        <label style={{
+          display: 'inline-flex', alignItems: 'center', gap: '0.4rem',
+          padding: '0.3rem 0.75rem', borderRadius: '6px', border: '1px dashed var(--border)',
+          cursor: saving ? 'default' : 'pointer', fontSize: '0.8rem', color: 'var(--text-muted)',
+          background: 'var(--bg-primary)',
+        }}>
+          📎 {file ? file.name : 'Choose file'}
+          <input type="file" accept="image/*,.pdf" style={{ display: 'none' }} disabled={saving}
+            onChange={(e) => setFile(e.target.files?.[0] || null)} />
+        </label>
+        {file && (
+          <button type="button" onClick={() => setFile(null)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.8rem' }}>✕ Remove</button>
+        )}
+        <button className="btn btn-primary" onClick={handleSave} disabled={saving} style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }}>
+          {saving ? 'Saving…' : 'Add Document'}
         </button>
       </div>
     </div>

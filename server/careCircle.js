@@ -1540,9 +1540,9 @@ router.get('/circles/:circleId', authMiddleware, async (req, res) => {
 router.put('/circles/:circleId', authMiddleware, requireVerifiedEmail, requirePermission('canEditCircle'), async (req, res) => {
   try {
     const { circleId } = req.params;
-    const { name, elderlyName } = req.body;
+    const { name, elderlyName, whatsappNumber, preferredLanguage } = req.body;
 
-    if (!name && !elderlyName) {
+    if (!name && !elderlyName && !whatsappNumber && !preferredLanguage) {
       return res.status(400).json({ error: 'At least one field to update is required' });
     }
 
@@ -1550,10 +1550,12 @@ router.put('/circles/:circleId', authMiddleware, requireVerifiedEmail, requirePe
       `UPDATE care_circles
        SET name = COALESCE($1, name),
            care_recipient_name = COALESCE($2, care_recipient_name),
+           whatsapp_number = COALESCE($3, whatsapp_number),
+           preferred_language = COALESCE($4, preferred_language),
            updated_at = CURRENT_TIMESTAMP
-       WHERE id = $3
+       WHERE id = $5
        RETURNING *`,
-      [name, elderlyName, circleId]
+      [name || null, elderlyName || null, whatsappNumber || null, preferredLanguage || null, circleId]
     );
 
     if (result.rows.length === 0) {
@@ -1566,7 +1568,9 @@ router.put('/circles/:circleId', authMiddleware, requireVerifiedEmail, requirePe
       success: true,
       circle: {
         ...updatedCircle,
-        elderlyName: updatedCircle.care_recipient_name
+        elderlyName: updatedCircle.care_recipient_name,
+        whatsappNumber: updatedCircle.whatsapp_number,
+        preferredLanguage: updatedCircle.preferred_language,
       }
     });
   } catch (error) {
@@ -2233,6 +2237,133 @@ router.get('/circles/:circleId/vault/appointments',   authMiddleware, requireVer
 router.get('/circles/:circleId/vault/contacts',       authMiddleware, requireVerifiedEmail, requireConsent('contact_info'),       vaultListRoute('vault_contacts',      'canViewContacts',   null));
 router.get('/circles/:circleId/vault/accounts',       authMiddleware, requireVerifiedEmail, requireConsent('financial_data'),     vaultListRoute('vault_accounts',      'canViewAccounts',   decryptAccount));
 router.get('/circles/:circleId/vault/documents',      authMiddleware, requireVerifiedEmail, requireConsent('personal_documents'), vaultListRoute('vault_documents',     'canViewDocuments',  stripDocumentFileData));
+
+// ── Vault write endpoints ────────────────────────────────────────────────────
+// These replace the missing individual POST routes. The sync endpoint handles
+// bulk/offline writes; these handle the caregiver portal's direct form submits.
+
+function vaultWriteRoute({ table, permission, mapFields }) {
+  return [authMiddleware, requireVerifiedEmail, async (req, res) => {
+    try {
+      const { circleId } = req.params;
+      const memberResult = await db.query(
+        `SELECT cm.role FROM circle_members cm WHERE cm.circle_id = $1 AND cm.user_id = $2`,
+        [circleId, req.user.id]
+      );
+      if (memberResult.rows.length === 0) return res.status(403).json({ error: 'Not a member' });
+      const permissions = ROLE_PERMISSIONS[memberResult.rows[0].role];
+      if (!permissions[permission]) return res.status(403).json({ error: 'Permission denied' });
+
+      const row = mapFields(req.body, req.file);
+      if (!row || Object.keys(row).length === 0) return res.status(400).json({ error: 'No valid fields provided' });
+
+      const cols = Object.keys(row);
+      const vals = Object.values(row);
+      const placeholders = vals.map((_, i) => `$${i + 3}`).join(', ');
+      const result = await db.query(
+        `INSERT INTO ${table} (circle_id, created_by, ${cols.join(', ')})
+         VALUES ($1, $2, ${placeholders}) RETURNING *`,
+        [circleId, req.user.name || req.user.email, ...vals]
+      );
+      res.status(201).json({ success: true, data: result.rows[0] });
+    } catch (err) {
+      console.error(`[vault] POST ${table} error:`, err.message);
+      res.status(500).json({ error: 'Failed to save' });
+    }
+  }];
+}
+
+router.post('/circles/:circleId/vault/medications', ...vaultWriteRoute({
+  table: 'vault_medications',
+  permission: 'canEditMedications',
+  mapFields: (b) => ({
+    name: b.name,
+    dosage: b.dosage || null,
+    frequency: b.frequency || null,
+    timing: b.timing ? JSON.stringify(b.timing) : null,
+    instructions: b.instructions || null,
+  }),
+}));
+
+router.post('/circles/:circleId/vault/doctors', ...vaultWriteRoute({
+  table: 'vault_doctors',
+  permission: 'canEditMedications',
+  mapFields: (b) => ({
+    name: b.name,
+    specialty: b.specialty || null,
+    hospital: b.hospital || null,
+    phone: b.phone || null,
+  }),
+}));
+
+router.post('/circles/:circleId/vault/contacts', ...vaultWriteRoute({
+  table: 'vault_contacts',
+  permission: 'canEditContacts',
+  mapFields: (b) => ({
+    name: b.name,
+    relationship: b.relationship || null,
+    phone: b.phone || null,
+    is_emergency: b.isEmergency === true || b.isEmergency === 'true' || false,
+  }),
+}));
+
+router.post('/circles/:circleId/vault/accounts', ...vaultWriteRoute({
+  table: 'vault_accounts',
+  permission: 'canEditAccounts',
+  mapFields: (b) => ({
+    name: b.name,
+    type: b.type || 'other',
+    institution: b.institution || null,
+    account_number_encrypted: b.accountNumber || null,
+    nominee: b.nominee || null,
+    notes: b.notes || null,
+  }),
+}));
+
+const multer = require('multer');
+const vaultUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+
+router.post('/circles/:circleId/vault/documents',
+  authMiddleware, requireVerifiedEmail,
+  vaultUpload.single('file'),
+  async (req, res) => {
+    try {
+      const { circleId } = req.params;
+      const memberResult = await db.query(
+        `SELECT cm.role FROM circle_members cm WHERE cm.circle_id = $1 AND cm.user_id = $2`,
+        [circleId, req.user.id]
+      );
+      if (memberResult.rows.length === 0) return res.status(403).json({ error: 'Not a member' });
+      const permissions = ROLE_PERMISSIONS[memberResult.rows[0].role];
+      if (!permissions.canEditDocuments) return res.status(403).json({ error: 'Permission denied' });
+
+      const { title, type, description, expiryDate, isSensitive } = req.body;
+      if (!title && !type) return res.status(400).json({ error: 'title or type is required' });
+
+      const fileData = req.file ? req.file.buffer.toString('base64') : null;
+      const fileName = req.file ? req.file.originalname : null;
+      const fileType = req.file ? req.file.mimetype : null;
+      const fileSize = req.file ? req.file.size : null;
+
+      const result = await db.query(
+        `INSERT INTO vault_documents
+           (circle_id, created_by, title, type, description, expiry_date, is_sensitive,
+            file_name, file_type, file_size, file_data_encrypted)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id, title, type, description, expiry_date, is_sensitive, file_name, file_type, file_size`,
+        [
+          circleId, req.user.name || req.user.email,
+          title || null, type || null, description || null,
+          expiryDate || null, isSensitive === 'true' || isSensitive === true,
+          fileName, fileType, fileSize, fileData,
+        ]
+      );
+      res.status(201).json({ success: true, data: result.rows[0] });
+    } catch (err) {
+      console.error('[vault] POST vault_documents error:', err.message);
+      res.status(500).json({ error: 'Failed to save document' });
+    }
+  }
+);
 
 // Sync changes from device (bidirectional sync)
 router.post('/circles/:circleId/sync', authMiddleware, requireVerifiedEmail, async (req, res) => {

@@ -328,10 +328,20 @@ class ApiService {
     description?: string;
     expiryDate?: string;
     isSensitive?: boolean;
+    file?: File;
   }): Promise<ApiResponse<Record<string, unknown>>> {
     try {
-      const response = await this.client.post(`/care/circles/${circleId}/vault/documents`, data);
-      return { success: true, data: response.data.document };
+      const form = new FormData();
+      form.append('title', data.title);
+      form.append('type', data.type);
+      if (data.description) form.append('description', data.description);
+      if (data.expiryDate) form.append('expiryDate', data.expiryDate);
+      form.append('isSensitive', String(data.isSensitive ?? true));
+      if (data.file) form.append('file', data.file);
+      const response = await this.client.post(`/care/circles/${circleId}/vault/documents`, form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      return { success: true, data: response.data.data };
     } catch (error) {
       const axiosError = error as AxiosError<{ error: string }>;
       return { success: false, error: axiosError.response?.data?.error || 'Failed to add document' };
