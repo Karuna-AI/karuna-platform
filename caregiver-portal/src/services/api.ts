@@ -381,7 +381,8 @@ class ApiService {
   ): Promise<ApiResponse<CareCircle>> {
     try {
       const response = await this.client.put(`/care/circles/${id}`, data);
-      return { success: true, data: response.data };
+      const circle = response.data.circle || response.data;
+      return { success: true, data: normalizeCareCircle(circle) };
     } catch (error) {
       const axiosError = error as AxiosError<{ error: string }>;
       return {
