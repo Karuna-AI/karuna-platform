@@ -1,9 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
 import type { CareCircleMember, CareCircleRole } from '../../types';
 import { formatDate } from './utils';
+
+interface PendingInvitation {
+  id: string;
+  email: string;
+  role: string;
+  expires_at: string;
+  created_at: string;
+}
 
 interface MembersTabProps {
   circleId: string;
@@ -29,7 +37,20 @@ export function MembersTab({ circleId, members, setMembers, currentMember }: Mem
   const [isRemovingId, setIsRemovingId] = useState<string | null>(null);
   const [changingRoleId, setChangingRoleId] = useState<string | null>(null);
 
+  // Pending invitations
+  const [pendingInvites, setPendingInvites] = useState<PendingInvitation[]>([]);
+  const [resendingId, setResendingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
   const canInvite = currentMember?.permissions.canInviteMembers;
+
+  useEffect(() => {
+    if (canInvite) {
+      api.getCircleInvitations(circleId).then(r => {
+        if (r.success && r.data) setPendingInvites(r.data);
+      });
+    }
+  }, [circleId, canInvite]);
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,6 +66,10 @@ export function MembersTab({ circleId, members, setMembers, currentMember }: Mem
     if (result.success) {
       setInviteSuccess(`Invitation sent to ${inviteEmail}`);
       showToast(`Invitation sent to ${inviteEmail}`, 'success');
+      // Reload pending invites to show the new one
+      api.getCircleInvitations(circleId).then(r => {
+        if (r.success && r.data) setPendingInvites(r.data);
+      });
       setInviteEmail('');
       setInviteRole('viewer');
     } else {
@@ -62,6 +87,30 @@ export function MembersTab({ circleId, members, setMembers, currentMember }: Mem
       setMembers((prev) => prev.map((m) => m.id === memberId ? { ...m, role: newRole } : m));
     } else {
       showToast(result.error || 'Failed to update member role', 'error');
+    }
+  };
+
+  const handleResendInvite = async (inviteId: string, email: string) => {
+    setResendingId(inviteId);
+    const result = await api.resendInvitation(circleId, inviteId);
+    setResendingId(null);
+    if (result.success) {
+      showToast(`Invitation resent to ${email}`, 'success');
+    } else {
+      showToast(result.error || 'Failed to resend invitation', 'error');
+    }
+  };
+
+  const handleDeleteInvite = async (inviteId: string) => {
+    if (!confirm('Cancel this invitation?')) return;
+    setDeletingId(inviteId);
+    const result = await api.deleteInvitation(circleId, inviteId);
+    setDeletingId(null);
+    if (result.success) {
+      setPendingInvites(prev => prev.filter(i => i.id !== inviteId));
+      showToast('Invitation cancelled', 'success');
+    } else {
+      showToast(result.error || 'Failed to cancel invitation', 'error');
     }
   };
 
@@ -146,6 +195,56 @@ export function MembersTab({ circleId, members, setMembers, currentMember }: Mem
           </tbody>
         </table>
       </div>
+
+      {/* Pending Invitations */}
+      {canInvite && pendingInvites.length > 0 && (
+        <div className="card" style={{ marginTop: '1.5rem' }}>
+          <div className="card-header">
+            <h2 className="card-title">Pending Invitations</h2>
+          </div>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Sent</th>
+                <th>Expires</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {pendingInvites.map((invite) => (
+                <tr key={invite.id}>
+                  <td>{invite.email}</td>
+                  <td><span className={`badge badge-${invite.role}`}>{invite.role}</span></td>
+                  <td>{formatDate(invite.created_at)}</td>
+                  <td style={{ color: new Date(invite.expires_at) < new Date() ? 'var(--error)' : 'var(--text-muted)', fontSize: '0.85rem' }}>
+                    {new Date(invite.expires_at) < new Date() ? 'Expired' : formatDate(invite.expires_at)}
+                  </td>
+                  <td style={{ textAlign: 'right' }}>
+                    <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => handleResendInvite(invite.id, invite.email)}
+                        disabled={resendingId === invite.id}
+                      >
+                        {resendingId === invite.id ? 'Sending…' : 'Resend'}
+                      </button>
+                      <button
+                        className="btn btn-danger btn-sm"
+                        onClick={() => handleDeleteInvite(invite.id)}
+                        disabled={deletingId === invite.id}
+                      >
+                        {deletingId === invite.id ? 'Cancelling…' : 'Cancel'}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* Invite Modal */}
       {showInviteModal && (

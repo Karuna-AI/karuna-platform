@@ -390,6 +390,43 @@ async function sendVerificationEmail(email, name, verificationUrl) {
   });
 }
 
+async function sendInvitationEmail(email, inviterName, circleName, inviteUrl) {
+  if (!resend) {
+    console.warn('[Email] RESEND_API_KEY not set — skipping invitation email to:', email);
+    return;
+  }
+  const firstName = escapeHtml(inviterName.split(' ')[0]);
+  await resend.emails.send({
+    from: FROM_EMAIL,
+    to: email,
+    subject: `${firstName} invited you to a care circle on Karuna`,
+    html: `<!DOCTYPE html>
+<html>
+<body style="font-family:sans-serif;background:#f5f5f5;padding:32px">
+  <div style="max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:40px">
+    <h1 style="color:#2563eb;margin-top:0">You've been invited!</h1>
+    <p style="color:#374151;line-height:1.6">
+      <strong>${firstName}</strong> has invited you to join the <strong>${escapeHtml(circleName)}</strong> care circle
+      on Karuna — a platform to coordinate care for your loved ones.
+    </p>
+    <a href="${escapeHtml(inviteUrl)}"
+       style="display:inline-block;margin:24px 0;padding:14px 28px;background:#2563eb;
+              color:#fff;border-radius:8px;text-decoration:none;font-weight:600">
+      Accept Invitation
+    </a>
+    <p style="color:#6b7280;font-size:14px">
+      This invitation expires in 7 days. If you weren't expecting this, you can safely ignore this email.
+    </p>
+    <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
+    <p style="color:#9ca3af;font-size:12px">
+      Karuna Care &bull; <a href="https://karunaapp.in" style="color:#9ca3af">karunaapp.in</a>
+    </p>
+  </div>
+</body>
+</html>`,
+  });
+}
+
 async function sendPasswordResetEmail(email, name, resetUrl) {
   if (!resend) {
     console.warn('[Email] RESEND_API_KEY not set — skipping password reset email to:', email);
@@ -1628,6 +1665,21 @@ router.post('/circles/:circleId/invite', authMiddleware, requireVerifiedEmail, r
     // and must never appear in logs (it grants circle membership).
     console.log(`Invitation created: id=${invitation.id} email=${email}`);
 
+    // Fetch circle name and inviter name to populate the email
+    const [circleResult, inviterResult] = await Promise.all([
+      db.query('SELECT name FROM care_circles WHERE id = $1', [circleId]),
+      db.query('SELECT name FROM users WHERE id = $1', [req.user.id]),
+    ]);
+    const circleName = circleResult.rows[0]?.name || 'a care circle';
+    const inviterName = inviterResult.rows[0]?.name || req.user.email;
+    const inviteUrl = `${APP_BASE_URL}/invite/${token}`;
+
+    try {
+      await sendInvitationEmail(email, inviterName, circleName, inviteUrl);
+    } catch (emailError) {
+      console.error('Invitation email failed (invitation still created):', emailError.message);
+    }
+
     res.json({
       success: true,
       invitation: {
@@ -1808,6 +1860,85 @@ router.get('/invitations/:token', invitationRateLimiter, async (req, res) => {
   } catch (error) {
     console.error('Get invitation error:', error);
     res.status(500).json({ error: 'Failed to get invitation' });
+  }
+});
+
+// Resend invitation email
+router.post('/circles/:circleId/invitations/:invitationId/resend', authMiddleware, requireVerifiedEmail, requirePermission('canInviteMembers'), async (req, res) => {
+  try {
+    const { circleId, invitationId } = req.params;
+
+    const inviteResult = await db.query(
+      `SELECT i.*, cc.name as circle_name
+       FROM invitations i
+       JOIN care_circles cc ON cc.id = i.circle_id
+       WHERE i.id = $1 AND i.circle_id = $2 AND i.status = 'pending'`,
+      [invitationId, circleId]
+    );
+    if (inviteResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Pending invitation not found' });
+    }
+    const invitation = inviteResult.rows[0];
+
+    // Generate a fresh token and extend expiry
+    const token = generateToken();
+    const expiresAt = new Date(Date.now() + INVITATION_EXPIRES_HOURS * 60 * 60 * 1000);
+    await db.query(
+      'UPDATE invitations SET token_hash = $1, expires_at = $2 WHERE id = $3',
+      [hashToken(token), expiresAt, invitationId]
+    );
+
+    const inviterResult = await db.query('SELECT name FROM users WHERE id = $1', [req.user.id]);
+    const inviterName = inviterResult.rows[0]?.name || req.user.email;
+    const inviteUrl = `${APP_BASE_URL}/invite/${token}`;
+
+    try {
+      await sendInvitationEmail(invitation.email, inviterName, invitation.circle_name, inviteUrl);
+    } catch (emailError) {
+      console.error('Resend invitation email failed:', emailError.message);
+      return res.status(500).json({ error: 'Failed to send invitation email' });
+    }
+
+    res.json({ success: true, inviteLink: `/invite/${token}` });
+  } catch (error) {
+    console.error('Resend invitation error:', error);
+    res.status(500).json({ error: 'Failed to resend invitation' });
+  }
+});
+
+// Delete pending invitation
+router.delete('/circles/:circleId/invitations/:invitationId', authMiddleware, requireVerifiedEmail, requirePermission('canInviteMembers'), async (req, res) => {
+  try {
+    const { circleId, invitationId } = req.params;
+    const result = await db.query(
+      "DELETE FROM invitations WHERE id = $1 AND circle_id = $2 AND status = 'pending' RETURNING id",
+      [invitationId, circleId]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Pending invitation not found' });
+    }
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Delete invitation error:', error);
+    res.status(500).json({ error: 'Failed to delete invitation' });
+  }
+});
+
+// List pending invitations for a circle
+router.get('/circles/:circleId/invitations', authMiddleware, requirePermission('canInviteMembers'), async (req, res) => {
+  try {
+    const { circleId } = req.params;
+    const result = await db.query(
+      `SELECT id, email, role, expires_at, created_at
+       FROM invitations
+       WHERE circle_id = $1 AND status = 'pending'
+       ORDER BY created_at DESC`,
+      [circleId]
+    );
+    res.json({ invitations: result.rows });
+  } catch (error) {
+    console.error('List invitations error:', error);
+    res.status(500).json({ error: 'Failed to list invitations' });
   }
 });
 
