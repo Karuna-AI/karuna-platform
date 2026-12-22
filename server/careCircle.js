@@ -2693,6 +2693,97 @@ router.post('/admin/archive', adminAuthMiddleware, requireAdminPermission('canMa
   }
 });
 
+// ── AI Agent Query ────────────────────────────────────────────────────────────
+// POST /circles/:circleId/agent/query
+// Accepts { message } and returns { reply, provider } after building care
+// context from the circle's vault data and routing to the configured AI.
+
+const careAgent = require('./services/careAgent');
+
+const agentRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  message: { error: 'Too many AI requests, please slow down.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+router.post('/circles/:circleId/agent/query', agentRateLimiter, authMiddleware, async (req, res) => {
+  try {
+    const { circleId } = req.params;
+    const { message } = req.body;
+
+    if (!message || typeof message !== 'string' || message.trim().length === 0) {
+      return res.status(400).json({ error: 'message is required' });
+    }
+    if (message.length > 2000) {
+      return res.status(400).json({ error: 'message too long (max 2000 characters)' });
+    }
+
+    // Verify membership
+    const memberResult = await db.query(
+      'SELECT role FROM circle_members WHERE circle_id = $1 AND user_id = $2',
+      [circleId, req.user.id]
+    );
+    if (memberResult.rows.length === 0) {
+      return res.status(403).json({ error: 'Not a member of this circle' });
+    }
+
+    // Load circle info
+    const circleResult = await db.query(
+      'SELECT id, care_recipient_name, whatsapp_number, preferred_language, patient_consent FROM care_circles WHERE id = $1',
+      [circleId]
+    );
+    if (circleResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Circle not found' });
+    }
+    const circle = circleResult.rows[0];
+
+    const role = memberResult.rows[0].role;
+    const permissions = ROLE_PERMISSIONS[role];
+    const consentData = circle.patient_consent || {};
+
+    // Pull vault data the caller is allowed to see (respects consent gates)
+    const canSeeHealth   = permissions.canViewMedications && checkConsent(consentData, role, 'health_data');
+    const canSeeContacts = permissions.canViewContacts    && checkConsent(consentData, role, 'contact_info');
+    const canSeeAccounts = permissions.canViewAccounts    && checkConsent(consentData, role, 'financial_data');
+
+    const vaultQuery = (table, allowed) =>
+      allowed ? db.query(`SELECT * FROM ${table} WHERE circle_id = $1`, [circleId]) : Promise.resolve({ rows: [] });
+
+    const [medications, doctors, appointments, contacts, accounts, documents] = await Promise.all([
+      vaultQuery('vault_medications', canSeeHealth),
+      vaultQuery('vault_doctors', canSeeHealth),
+      vaultQuery('vault_appointments', canSeeHealth),
+      vaultQuery('vault_contacts', canSeeContacts),
+      vaultQuery('vault_accounts', canSeeAccounts),
+      vaultQuery('vault_documents', permissions.canViewDocuments),
+    ]);
+
+    const vaultData = {
+      medications: medications.rows,
+      doctors: doctors.rows,
+      appointments: appointments.rows,
+      contacts: contacts.rows,
+      accounts: accounts.rows,
+      documents: documents.rows,
+    };
+
+    const reply = await careAgent.query({ circle, vaultData, message: message.trim() });
+
+    res.json({
+      reply,
+      provider: process.env.AI_PROVIDER || 'anthropic',
+    });
+  } catch (error) {
+    console.error('Agent query error:', error?.response?.data || error.message);
+    const isProviderError = error.message?.includes('API_KEY') || error.response?.status === 401;
+    res.status(isProviderError ? 503 : 500).json({
+      error: isProviderError ? 'AI service not configured' : 'Failed to get a response',
+    });
+  }
+});
+
 // Export
 module.exports = {
   router,

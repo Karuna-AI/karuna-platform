@@ -697,6 +697,16 @@ class ApiService {
       return { success: false, error: axiosError.response?.data?.error || 'Failed to approve recovery' };
     }
   }
+
+  async queryAgent(circleId: string, message: string): Promise<ApiResponse<{ reply: string; provider: string }>> {
+    try {
+      const response = await this.client.post(`/care/circles/${circleId}/agent/query`, { message });
+      return { success: true, data: response.data };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to get a response' };
+    }
+  }
 }
 
 export interface RecoveryRequest {
