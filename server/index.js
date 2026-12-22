@@ -289,11 +289,41 @@ Remember: You are a helpful companion, not a replacement for professional medica
 // API Routes
 // ============================================================================
 
-// Health check
-app.get('/health', (req, res) => {
-  res.json({
-    status: 'healthy',
+// Health check — checks DB and Redis (if configured) so uptime monitors catch real outages
+app.get('/health', async (req, res) => {
+  const checks = {};
+  let allOk = true;
+
+  // DB check
+  try {
+    const db = require('./db');
+    await db.query('SELECT 1');
+    checks.db = 'ok';
+  } catch (err) {
+    checks.db = 'error';
+    allOk = false;
+  }
+
+  // Redis check (optional — only if REDIS_URL is configured)
+  if (process.env.REDIS_URL) {
+    try {
+      const Redis = require('ioredis');
+      const redis = new Redis(process.env.REDIS_URL, { lazyConnect: true, connectTimeout: 2000 });
+      await redis.ping();
+      await redis.quit();
+      checks.redis = 'ok';
+    } catch (err) {
+      checks.redis = 'error';
+      allOk = false;
+    }
+  }
+
+  const statusCode = allOk ? 200 : 503;
+  res.status(statusCode).json({
+    status: allOk ? 'healthy' : 'degraded',
+    checks,
     timestamp: new Date().toISOString(),
+    uptime: Math.floor(process.uptime()),
   });
 });
 
