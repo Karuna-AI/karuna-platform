@@ -764,6 +764,26 @@ class ApiService {
     }
   }
 
+  async deleteVaultItem(circleId: string, table: string, itemId: string): Promise<ApiResponse<void>> {
+    try {
+      await this.client.delete(`/care/circles/${circleId}/vault/${table}/${itemId}`);
+      return { success: true };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to delete' };
+    }
+  }
+
+  async patchVaultItem(circleId: string, table: string, itemId: string, data: Record<string, unknown>): Promise<ApiResponse<unknown>> {
+    try {
+      const response = await this.client.patch(`/care/circles/${circleId}/vault/${table}/${itemId}`, data);
+      return { success: true, data: response.data };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to update' };
+    }
+  }
+
   async queryAgent(circleId: string, message: string, provider?: string): Promise<ApiResponse<{ reply: string; provider: string }>> {
     try {
       const response = await this.client.post(`/care/circles/${circleId}/agent/query`, { message, ...(provider ? { provider } : {}) });

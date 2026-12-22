@@ -2365,6 +2365,100 @@ router.post('/circles/:circleId/vault/documents',
   }
 );
 
+// ── Vault DELETE & PATCH routes ───────────────────────────────────────────────
+// Generic helper: deletes or patches a row in any vault table, checking membership
+// and the matching edit permission.
+
+function vaultDeleteRoute(table, permission) {
+  return [authMiddleware, requireVerifiedEmail, async (req, res) => {
+    try {
+      const { circleId, itemId } = req.params;
+      const memberResult = await db.query(
+        'SELECT role FROM circle_members WHERE circle_id = $1 AND user_id = $2',
+        [circleId, req.user.id]
+      );
+      if (memberResult.rows.length === 0) return res.status(403).json({ error: 'Not a member' });
+      const permissions = ROLE_PERMISSIONS[memberResult.rows[0].role];
+      if (!permissions[permission]) return res.status(403).json({ error: 'Permission denied' });
+      const result = await db.query(
+        `DELETE FROM ${table} WHERE id = $1 AND circle_id = $2 RETURNING id`,
+        [itemId, circleId]
+      );
+      if (result.rows.length === 0) return res.status(404).json({ error: 'Item not found' });
+      res.json({ success: true });
+    } catch (err) {
+      console.error(`[vault] DELETE ${table} error:`, err.message);
+      res.status(500).json({ error: 'Failed to delete' });
+    }
+  }];
+}
+
+function vaultPatchRoute(table, permission, mapFields) {
+  return [authMiddleware, requireVerifiedEmail, async (req, res) => {
+    try {
+      const { circleId, itemId } = req.params;
+      const memberResult = await db.query(
+        'SELECT role FROM circle_members WHERE circle_id = $1 AND user_id = $2',
+        [circleId, req.user.id]
+      );
+      if (memberResult.rows.length === 0) return res.status(403).json({ error: 'Not a member' });
+      const permissions = ROLE_PERMISSIONS[memberResult.rows[0].role];
+      if (!permissions[permission]) return res.status(403).json({ error: 'Permission denied' });
+      const row = mapFields(req.body);
+      if (!row || Object.keys(row).length === 0) return res.status(400).json({ error: 'No valid fields provided' });
+      const cols = Object.keys(row);
+      const vals = Object.values(row);
+      const setClause = cols.map((c, i) => `${c} = $${i + 3}`).join(', ');
+      const result = await db.query(
+        `UPDATE ${table} SET ${setClause}, updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND circle_id = $2 RETURNING *`,
+        [itemId, circleId, ...vals]
+      );
+      if (result.rows.length === 0) return res.status(404).json({ error: 'Item not found' });
+      res.json({ success: true, data: result.rows[0] });
+    } catch (err) {
+      console.error(`[vault] PATCH ${table} error:`, err.message);
+      res.status(500).json({ error: 'Failed to update' });
+    }
+  }];
+}
+
+router.delete('/circles/:circleId/vault/medications/:itemId',  ...vaultDeleteRoute('vault_medications', 'canEditMedications'));
+router.delete('/circles/:circleId/vault/doctors/:itemId',      ...vaultDeleteRoute('vault_doctors',     'canEditMedications'));
+router.delete('/circles/:circleId/vault/contacts/:itemId',     ...vaultDeleteRoute('vault_contacts',    'canEditContacts'));
+router.delete('/circles/:circleId/vault/accounts/:itemId',     ...vaultDeleteRoute('vault_accounts',    'canEditAccounts'));
+router.delete('/circles/:circleId/vault/documents/:itemId',    ...vaultDeleteRoute('vault_documents',   'canEditDocuments'));
+
+router.patch('/circles/:circleId/vault/medications/:itemId', ...vaultPatchRoute('vault_medications', 'canEditMedications', (b) => ({
+  ...(b.name       !== undefined && { name: b.name }),
+  ...(b.dosage     !== undefined && { dosage: b.dosage || null }),
+  ...(b.frequency  !== undefined && { frequency: b.frequency || null }),
+  ...(b.timing     !== undefined && { timing: Array.isArray(b.timing) ? b.timing : (b.timing ? [b.timing] : null) }),
+  ...(b.notes      !== undefined && { notes: b.notes || null }),
+})));
+
+router.patch('/circles/:circleId/vault/contacts/:itemId', ...vaultPatchRoute('vault_contacts', 'canEditContacts', (b) => ({
+  ...(b.name         !== undefined && { name: b.name }),
+  ...(b.relationship !== undefined && { relationship: b.relationship || null }),
+  ...(b.phone        !== undefined && { phone: b.phone || null }),
+  ...(b.isEmergency  !== undefined && { is_emergency: b.isEmergency === true || b.isEmergency === 'true' }),
+})));
+
+router.patch('/circles/:circleId/vault/accounts/:itemId', ...vaultPatchRoute('vault_accounts', 'canEditAccounts', (b) => ({
+  ...(b.name        !== undefined && { name: b.name }),
+  ...(b.type        !== undefined && { type: b.type }),
+  ...(b.institution !== undefined && { institution: b.institution || null }),
+  ...(b.accountNumber !== undefined && { account_number_encrypted: b.accountNumber || null }),
+  ...(b.nominee     !== undefined && { nominee: b.nominee || null }),
+  ...(b.notes       !== undefined && { notes: b.notes || null }),
+})));
+
+router.patch('/circles/:circleId/vault/doctors/:itemId', ...vaultPatchRoute('vault_doctors', 'canEditMedications', (b) => ({
+  ...(b.name      !== undefined && { name: b.name }),
+  ...(b.specialty !== undefined && { specialty: b.specialty || null }),
+  ...(b.hospital  !== undefined && { hospital: b.hospital || null }),
+  ...(b.phone     !== undefined && { phone: b.phone || null }),
+})));
+
 // Sync changes from device (bidirectional sync)
 router.post('/circles/:circleId/sync', authMiddleware, requireVerifiedEmail, async (req, res) => {
   try {

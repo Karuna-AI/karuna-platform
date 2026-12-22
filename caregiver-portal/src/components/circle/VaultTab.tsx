@@ -566,6 +566,42 @@ function AddDocumentForm({ circleId, onSaved }: { circleId: string; onSaved: () 
   );
 }
 
+function DeleteButton({ circleId, table, itemId, onDeleted, disabled }: {
+  circleId: string; table: string; itemId: string; onDeleted: () => void; disabled?: boolean;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  if (!confirming) {
+    return (
+      <button
+        onClick={() => setConfirming(true)}
+        disabled={disabled}
+        style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.8rem', padding: '2px 6px', borderRadius: '4px', flexShrink: 0 }}
+        title="Delete"
+      >✕</button>
+    );
+  }
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.78rem' }}>
+      <span style={{ color: 'var(--error)', whiteSpace: 'nowrap' }}>Delete?</span>
+      <button
+        onClick={async () => {
+          setDeleting(true);
+          await api.deleteVaultItem(circleId, table, itemId);
+          onDeleted();
+        }}
+        disabled={deleting}
+        style={{ background: 'var(--error)', border: 'none', color: '#fff', cursor: 'pointer', borderRadius: '4px', padding: '2px 8px', fontSize: '0.75rem' }}
+      >{deleting ? '…' : 'Yes'}</button>
+      <button
+        onClick={() => setConfirming(false)}
+        style={{ background: 'none', border: '1px solid var(--border)', color: 'var(--text-muted)', cursor: 'pointer', borderRadius: '4px', padding: '2px 8px', fontSize: '0.75rem' }}
+      >No</button>
+    </span>
+  );
+}
+
 export function VaultTab({
   circleId,
   vaultData,
@@ -626,6 +662,7 @@ export function VaultTab({
                     <th>Dosage</th>
                     <th>Frequency</th>
                     <th>Timing</th>
+                    {canEditMedications && <th style={{ width: '60px' }} />}
                   </tr>
                 </thead>
                 <tbody>
@@ -635,6 +672,9 @@ export function VaultTab({
                       <td>{med.dosage || '-'}</td>
                       <td>{med.frequency || '-'}</td>
                       <td>{med.timing?.join(', ') || '-'}</td>
+                      {canEditMedications && (
+                        <td><DeleteButton circleId={circleId} table="medications" itemId={med.id} onDeleted={onRefresh} /></td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -660,7 +700,12 @@ export function VaultTab({
             ) : (
               <div className="grid grid-2">
                 {vaultData.doctors.map((doc) => (
-                  <div key={doc.id} style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: '8px' }}>
+                  <div key={doc.id} style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: '8px', position: 'relative' }}>
+                    {canEditMedications && (
+                      <div style={{ position: 'absolute', top: '8px', right: '8px' }}>
+                        <DeleteButton circleId={circleId} table="doctors" itemId={doc.id} onDeleted={onRefresh} />
+                      </div>
+                    )}
                     <h4>{doc.name}</h4>
                     <p className="text-muted">{doc.specialty}</p>
                     {doc.hospital && <p>{doc.hospital}</p>}
@@ -725,7 +770,12 @@ export function VaultTab({
                 {vaultData.contacts
                   .filter((c) => c.isEmergency)
                   .map((contact) => (
-                    <div key={contact.id} style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: '8px' }}>
+                    <div key={contact.id} style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: '8px', position: 'relative' }}>
+                      {canEditContacts && (
+                        <div style={{ position: 'absolute', top: '8px', right: '8px' }}>
+                          <DeleteButton circleId={circleId} table="contacts" itemId={contact.id} onDeleted={onRefresh} />
+                        </div>
+                      )}
                       <h4>{contact.name}</h4>
                       <p className="text-muted">{contact.relationship}</p>
                       {contact.phone && <p>Phone: {contact.phone}</p>}
@@ -759,12 +809,15 @@ export function VaultTab({
                   const typeLabel = INSURANCE_TYPES.find(t => t.value === policy.type)?.label || policy.type;
                   return (
                     <div key={policy.id} style={{ padding: '0.75rem 1rem', background: 'var(--bg-secondary)', borderRadius: '8px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
                         <div>
                           <strong>{policy.institution || policy.name}</strong>
                           <span className="badge badge-secondary" style={{ marginLeft: '0.5rem', fontSize: '0.75rem' }}>{typeLabel}</span>
                         </div>
-                        {policy.accountNumber && <span style={{ fontFamily: 'monospace', fontSize: '0.85rem' }}>{maskSensitive(policy.accountNumber)}</span>}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                          {policy.accountNumber && <span style={{ fontFamily: 'monospace', fontSize: '0.85rem' }}>{maskSensitive(policy.accountNumber)}</span>}
+                          {canEditAccounts && <DeleteButton circleId={circleId} table="accounts" itemId={policy.id} onDeleted={onRefresh} />}
+                        </div>
                       </div>
                       {policy.notes && <p style={{ marginTop: '0.25rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>{policy.notes}</p>}
                       {policy.nominee && <p style={{ marginTop: '0.25rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>Insured: {policy.nominee}</p>}
@@ -798,14 +851,15 @@ export function VaultTab({
                 {(vaultData.documents ?? []).map((doc) => {
                   const docLabel = DOCUMENT_TYPES.find((d) => d.value === doc.type)?.label || doc.type;
                   return (
-                    <div key={doc.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem 1rem', background: 'var(--bg-secondary)', borderRadius: '8px' }}>
+                    <div key={doc.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem 1rem', background: 'var(--bg-secondary)', borderRadius: '8px', gap: '0.5rem' }}>
                       <div>
                         <strong>{doc.title || docLabel}</strong>
                         <span className="text-muted" style={{ marginLeft: '0.5rem', fontSize: '0.875rem' }}>({docLabel})</span>
                       </div>
-                      <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center' }}>
+                      <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
                         <span style={{ fontFamily: 'monospace' }}>{maskSensitive(doc.description)}</span>
                         {doc.expiryDate && <span className="text-muted" style={{ fontSize: '0.8rem' }}>Expires {formatDate(doc.expiryDate)}</span>}
+                        {canEditDocuments && <DeleteButton circleId={circleId} table="documents" itemId={doc.id} onDeleted={onRefresh} />}
                       </div>
                     </div>
                   );
@@ -845,14 +899,15 @@ export function VaultTab({
                 {(vaultData.accounts ?? []).filter(a => !INSURANCE_TYPE_KEYS.has(a.type)).map((account) => {
                   const typeLabel = ACCOUNT_TYPES.find((t) => t.value === account.type)?.label || account.type;
                   return (
-                    <div key={account.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem 1rem', background: 'var(--bg-secondary)', borderRadius: '8px' }}>
+                    <div key={account.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem 1rem', background: 'var(--bg-secondary)', borderRadius: '8px', gap: '0.5rem' }}>
                       <div>
                         <strong>{account.institution || account.name}</strong>
                         <span className="badge badge-secondary" style={{ marginLeft: '0.5rem', fontSize: '0.75rem' }}>{typeLabel}</span>
                       </div>
-                      <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center' }}>
+                      <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
                         {account.accountNumber && <span style={{ fontFamily: 'monospace' }}>{maskSensitive(account.accountNumber)}</span>}
                         {account.nominee && <span className="text-muted" style={{ fontSize: '0.8rem' }}>Nominee: {account.nominee}</span>}
+                        {canEditAccounts && <DeleteButton circleId={circleId} table="accounts" itemId={account.id} onDeleted={onRefresh} />}
                       </div>
                     </div>
                   );
