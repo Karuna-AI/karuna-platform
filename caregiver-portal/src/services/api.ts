@@ -42,6 +42,9 @@ function normalizeNote(raw: any): VaultNote {
     ...row,
     authorId:   row.authorId   ?? row.author_id,
     authorName: row.authorName ?? row.author_name,
+    isResolved: row.isResolved ?? row.is_resolved ?? false,
+    resolvedBy: row.resolvedBy ?? row.resolved_by,
+    resolvedAt: row.resolvedAt ?? row.resolved_at,
     createdAt:  row.createdAt  ?? row.created_at,
     updatedAt:  row.updatedAt  ?? row.updated_at,
   };
@@ -303,6 +306,51 @@ class ApiService {
         success: false,
         error: axiosError.response?.data?.error || 'Failed to resend verification email',
       };
+    }
+  }
+
+  async addVaultAppointment(circleId: string, data: {
+    doctorName?: string;
+    purpose: string;
+    date: string;
+    time?: string;
+    location?: string;
+    notes?: string;
+  }): Promise<ApiResponse<Record<string, unknown>>> {
+    try {
+      const response = await this.client.post(`/care/circles/${circleId}/vault/appointments`, data);
+      return { success: true, data: response.data.appointment };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to add appointment' };
+    }
+  }
+
+  async updateVaultAppointment(circleId: string, appointmentId: string, data: {
+    status?: 'scheduled' | 'completed' | 'cancelled';
+    doctorName?: string;
+    purpose?: string;
+    date?: string;
+    time?: string;
+    location?: string;
+    notes?: string;
+  }): Promise<ApiResponse<Record<string, unknown>>> {
+    try {
+      const response = await this.client.put(`/care/circles/${circleId}/vault/appointments/${appointmentId}`, data);
+      return { success: true, data: response.data.appointment };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to update appointment' };
+    }
+  }
+
+  async deleteVaultAppointment(circleId: string, appointmentId: string): Promise<ApiResponse<null>> {
+    try {
+      await this.client.delete(`/care/circles/${circleId}/vault/appointments/${appointmentId}`);
+      return { success: true, data: null };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to delete appointment' };
     }
   }
 

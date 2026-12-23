@@ -61,7 +61,7 @@ router.post('/circles/:circleId/notes', authMiddleware, async (req, res) => {
 router.put('/circles/:circleId/notes/:noteId', authMiddleware, async (req, res) => {
   try {
     const { circleId, noteId } = req.params;
-    const { title, content, category } = req.body;
+    const { title, content, category, isResolved } = req.body;
 
     // Check if note exists and user can edit
     const noteResult = await db.query(
@@ -75,7 +75,7 @@ router.put('/circles/:circleId/notes/:noteId', authMiddleware, async (req, res) 
 
     // Only author or owner can edit
     const memberResult = await db.query(
-      'SELECT role FROM circle_members WHERE circle_id = $1 AND user_id = $2',
+      'SELECT role, name FROM circle_members WHERE circle_id = $1 AND user_id = $2',
       [circleId, req.user.id]
     );
 
@@ -90,14 +90,21 @@ router.put('/circles/:circleId/notes/:noteId', authMiddleware, async (req, res) 
       return res.status(403).json({ error: 'Can only edit your own notes' });
     }
 
+    const resolvedBy = isResolved === true ? memberResult.rows[0].name : (isResolved === false ? null : undefined);
+    const resolvedAt = isResolved === true ? new Date() : (isResolved === false ? null : undefined);
+
     const result = await db.query(
       `UPDATE vault_notes
        SET title = COALESCE($1, title),
            content = COALESCE($2, content),
-           category = COALESCE($3, category)
-       WHERE id = $4
+           category = COALESCE($3, category),
+           is_resolved = CASE WHEN $4::boolean IS NOT NULL THEN $4::boolean ELSE is_resolved END,
+           resolved_by = CASE WHEN $4::boolean IS NOT NULL THEN $5 ELSE resolved_by END,
+           resolved_at = CASE WHEN $4::boolean IS NOT NULL THEN $6 ELSE resolved_at END,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $7
        RETURNING *`,
-      [title, content, category, noteId]
+      [title, content, category, isResolved ?? null, resolvedBy ?? null, resolvedAt ?? null, noteId]
     );
 
     res.json({ success: true, note: result.rows[0] });

@@ -147,6 +147,9 @@ export interface VaultNote {
   category: 'general' | 'medical' | 'financial' | 'personal' | 'reminder';
   authorId: string;
   authorName: string;
+  isResolved?: boolean;
+  resolvedBy?: string;
+  resolvedAt?: string;
   createdAt: string;
   updatedAt: string;
 }

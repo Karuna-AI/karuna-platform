@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import api from '../services/api';
 import type { CareCircle } from '../types';
+
+const DRAFT_KEY = 'karuna_wizard_draft';
 
 interface SetupWizardProps {
   onComplete: (circle: CareCircle) => void;
@@ -37,11 +39,29 @@ const DEFAULT: WizardData = {
   contact: { name: '', relationship: '', phone: '', isEmergency: true },
 };
 
+function loadDraft(): { step: number; data: WizardData } {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return { step: parsed.step ?? 0, data: { ...DEFAULT, ...parsed.data } };
+    }
+  } catch { /* ignore */ }
+  return { step: 0, data: { ...DEFAULT } };
+}
+
 export function SetupWizard({ onComplete, onCancel }: SetupWizardProps) {
-  const [step, setStep] = useState(0);
-  const [data, setData] = useState<WizardData>(DEFAULT);
+  const draft = loadDraft();
+  const [step, setStep] = useState(draft.step);
+  const [data, setData] = useState<WizardData>(draft.data);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [hasDraft] = useState(() => Boolean(localStorage.getItem(DRAFT_KEY)));
+
+  // Auto-save draft on every change
+  useEffect(() => {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ step, data }));
+  }, [step, data]);
 
   const updateField = <K extends keyof WizardData>(
     key: K,
@@ -107,6 +127,7 @@ export function SetupWizard({ onComplete, onCancel }: SetupWizardProps) {
     }
 
     setIsSubmitting(false);
+    localStorage.removeItem(DRAFT_KEY);
     onComplete(circle);
   };
 
@@ -141,6 +162,16 @@ export function SetupWizard({ onComplete, onCancel }: SetupWizardProps) {
         </div>
 
         <div style={{ padding: '1.5rem 0 0' }}>
+          {hasDraft && step === 0 && data.circleName && (
+            <div style={{ background: 'var(--bg-secondary)', borderRadius: '8px', padding: '0.6rem 0.9rem', marginBottom: '1rem', fontSize: '0.82rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>📂 Draft restored — "{data.circleName}"</span>
+              <button
+                type="button"
+                onClick={() => { setData({ ...DEFAULT }); setStep(0); localStorage.removeItem(DRAFT_KEY); }}
+                style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.8rem' }}
+              >Start fresh</button>
+            </div>
+          )}
           {error && <div className="alert alert-error" style={{ marginBottom: '1rem' }}>{error}</div>}
 
           {/* Step 0: Parent basics */}

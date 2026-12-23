@@ -14,6 +14,7 @@ interface VaultTabProps {
   canEditContacts: boolean | undefined;
   canEditAccounts: boolean | undefined;
   canEditDocuments: boolean | undefined;
+  canEditAppointments?: boolean;
   onRefresh: () => void;
 }
 
@@ -134,6 +135,74 @@ function AddMedicationForm({ circleId, onSaved }: { circleId: string; onSaved: (
       <div style={{ marginTop: '0.75rem', display: 'flex', justifyContent: 'flex-end' }}>
         <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
           {saving ? 'Saving…' : 'Add Medication'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function AddAppointmentForm({ circleId, onSaved }: { circleId: string; onSaved: () => void }) {
+  const [doctorName, setDoctorName] = useState('');
+  const [purpose, setPurpose] = useState('');
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('');
+  const [location, setLocation] = useState('');
+  const [notes, setNotes] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSave = async () => {
+    if (!purpose.trim() || !date) { setError('Purpose and date are required'); return; }
+    setSaving(true); setError('');
+    const result = await api.addVaultAppointment(circleId, {
+      doctorName: doctorName.trim() || undefined,
+      purpose: purpose.trim(),
+      date,
+      time: time || undefined,
+      location: location.trim() || undefined,
+      notes: notes.trim() || undefined,
+    });
+    setSaving(false);
+    if (result.success) {
+      setDoctorName(''); setPurpose(''); setDate(''); setTime(''); setLocation(''); setNotes('');
+      onSaved();
+    } else {
+      setError(result.error || 'Failed to save');
+    }
+  };
+
+  return (
+    <div style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: '8px', marginTop: '1rem' }}>
+      {error && <p style={{ color: 'var(--error)', marginBottom: '0.5rem', fontSize: '0.875rem' }}>{error}</p>}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+        <div>
+          <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Purpose / reason *</label>
+          <input className="form-input" value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="e.g. Cardiology follow-up" disabled={saving} />
+        </div>
+        <div>
+          <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Doctor name</label>
+          <input className="form-input" value={doctorName} onChange={(e) => setDoctorName(e.target.value)} placeholder="e.g. Dr. Kapoor" disabled={saving} />
+        </div>
+        <div>
+          <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Date *</label>
+          <input className="form-input" type="date" value={date} onChange={(e) => setDate(e.target.value)} disabled={saving} />
+        </div>
+        <div>
+          <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Time</label>
+          <input className="form-input" type="time" value={time} onChange={(e) => setTime(e.target.value)} disabled={saving} />
+        </div>
+        <div>
+          <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Location / clinic</label>
+          <input className="form-input" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. Apollo Hospital, Room 302" disabled={saving} />
+        </div>
+        <div>
+          <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Notes</label>
+          <input className="form-input" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Bring last ECG report" disabled={saving} />
+        </div>
+      </div>
+      <div style={{ marginTop: '0.75rem', display: 'flex', justifyContent: 'flex-end' }}>
+        <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
+          {saving ? 'Saving…' : 'Book Appointment'}
         </button>
       </div>
     </div>
@@ -633,6 +702,96 @@ function DeleteButton({ circleId, table, itemId, onDeleted, disabled }: {
   );
 }
 
+function printReport(vaultData: SyncData, elderlyName: string) {
+  const upcoming = vaultData.appointments
+    .filter(a => a.status === 'scheduled')
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+  const html = `<!DOCTYPE html>
+<html><head><title>Karuna Care Report — ${elderlyName}</title>
+<style>
+  body { font-family: Arial, sans-serif; padding: 2rem; color: #111; }
+  h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
+  .subtitle { color: #666; font-size: 0.9rem; margin-bottom: 1.5rem; }
+  h2 { font-size: 1.1rem; border-bottom: 2px solid #eee; padding-bottom: 0.25rem; margin-top: 1.5rem; }
+  table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-size: 0.85rem; }
+  th, td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid #eee; }
+  th { background: #f5f5f5; font-weight: 600; }
+  .footer { margin-top: 2rem; font-size: 0.75rem; color: #999; }
+  @media print { body { padding: 0; } }
+</style></head><body>
+<h1>Care Report — ${elderlyName}</h1>
+<p class="subtitle">Generated ${new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })} via Karuna</p>
+
+<h2>Medications (${vaultData.medications.length})</h2>
+${vaultData.medications.length === 0 ? '<p>No medications recorded.</p>' : `
+<table>
+  <thead><tr><th>Name</th><th>Dosage</th><th>Frequency</th><th>Timing</th><th>Notes</th></tr></thead>
+  <tbody>${vaultData.medications.map(m => `
+    <tr>
+      <td><strong>${m.name}</strong></td>
+      <td>${m.dosage || '-'}</td>
+      <td>${m.frequency || '-'}</td>
+      <td>${m.timing?.join(', ') || '-'}</td>
+      <td>${m.notes || '-'}</td>
+    </tr>`).join('')}
+  </tbody>
+</table>`}
+
+<h2>Doctors (${vaultData.doctors.length})</h2>
+${vaultData.doctors.length === 0 ? '<p>No doctors recorded.</p>' : `
+<table>
+  <thead><tr><th>Name</th><th>Specialty</th><th>Hospital</th><th>Phone</th></tr></thead>
+  <tbody>${vaultData.doctors.map(d => `
+    <tr>
+      <td><strong>${d.name}</strong></td>
+      <td>${d.specialty || '-'}</td>
+      <td>${d.hospital || '-'}</td>
+      <td>${d.phone || '-'}</td>
+    </tr>`).join('')}
+  </tbody>
+</table>`}
+
+<h2>Upcoming Appointments (${upcoming.length})</h2>
+${upcoming.length === 0 ? '<p>No upcoming appointments.</p>' : `
+<table>
+  <thead><tr><th>Date</th><th>Time</th><th>Doctor</th><th>Purpose</th><th>Location</th></tr></thead>
+  <tbody>${upcoming.map(a => `
+    <tr>
+      <td>${new Date(a.date).toLocaleDateString('en-IN')}</td>
+      <td>${a.time || '-'}</td>
+      <td>${a.doctorName || '-'}</td>
+      <td>${a.purpose}</td>
+      <td>${a.location || '-'}</td>
+    </tr>`).join('')}
+  </tbody>
+</table>`}
+
+<h2>Emergency Contacts (${vaultData.contacts.filter(c => c.isEmergency).length})</h2>
+${vaultData.contacts.filter(c => c.isEmergency).length === 0 ? '<p>No emergency contacts recorded.</p>' : `
+<table>
+  <thead><tr><th>Name</th><th>Relationship</th><th>Phone</th></tr></thead>
+  <tbody>${vaultData.contacts.filter(c => c.isEmergency).map(c => `
+    <tr>
+      <td><strong>${c.name}</strong></td>
+      <td>${c.relationship || '-'}</td>
+      <td>${c.phone || '-'}</td>
+    </tr>`).join('')}
+  </tbody>
+</table>`}
+
+<div class="footer">Karuna — family care on WhatsApp. This report is for family reference only.</div>
+</body></html>`;
+
+  const win = window.open('', '_blank');
+  if (win) {
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 500);
+  }
+}
+
 export function VaultTab({
   circleId,
   vaultData,
@@ -643,15 +802,18 @@ export function VaultTab({
   canEditContacts,
   canEditAccounts,
   canEditDocuments,
+  canEditAppointments,
   onRefresh,
 }: VaultTabProps) {
   const [showAddMed, setShowAddMed] = useState(false);
+  const [showAddAppt, setShowAddAppt] = useState(false);
   const [showAddContact, setShowAddContact] = useState(false);
   const [showAddDoctor, setShowAddDoctor] = useState(false);
   const [showAddAccount, setShowAddAccount] = useState(false);
   const [showAddInsurance, setShowAddInsurance] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showAddDocument, setShowAddDocument] = useState(false);
+  const [apptActionInFlight, setApptActionInFlight] = useState<string | null>(null);
 
   const maskSensitive = (value: string | undefined) => {
     if (!value) return '-';
@@ -678,7 +840,14 @@ export function VaultTab({
             </div>
           ) : vaultData ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-          {/* Smart vault fill */}
+          {/* Smart vault fill + export */}
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button
+              className="btn btn-sm btn-secondary"
+              onClick={() => printReport(vaultData, '')}
+              title="Print / export care report"
+            >🖨 Print report</button>
+          </div>
           <VaultAssistant circleId={circleId} patientName="" onVaultUpdated={onRefresh} />
 
           {/* Medications */}
@@ -793,12 +962,25 @@ export function VaultTab({
 
           {/* Appointments */}
           <div className="card">
-            <h3 className="card-title" style={{ marginBottom: '1rem' }}>Upcoming Appointments</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+              <h3 className="card-title" style={{ margin: 0 }}>Appointments</h3>
+              {canEditAppointments && (
+                <button className="btn btn-sm btn-secondary" onClick={() => setShowAddAppt((v) => !v)}>
+                  {showAddAppt ? 'Cancel' : '+ Book appointment'}
+                </button>
+              )}
+            </div>
+            {showAddAppt && canEditAppointments && (
+              <AddAppointmentForm circleId={circleId} onSaved={() => { setShowAddAppt(false); onRefresh(); }} />
+            )}
             {vaultData.appointments.filter((a) => a.status === 'scheduled').length === 0 ? (
-              <div className="empty-state">
+              <div className="empty-state" style={{ marginTop: showAddAppt ? '1rem' : 0 }}>
                 <div className="empty-state-icon">📅</div>
                 <h4 className="empty-state-title">No upcoming appointments</h4>
                 <p className="text-muted">Track doctor visits and follow-ups here.</p>
+                {canEditAppointments && !showAddAppt && (
+                  <button className="btn btn-secondary btn-sm" style={{ marginTop: '0.75rem' }} onClick={() => setShowAddAppt(true)}>+ Book first appointment</button>
+                )}
               </div>
             ) : (
               <table className="table">
@@ -809,6 +991,7 @@ export function VaultTab({
                     <th>Doctor</th>
                     <th>Purpose</th>
                     <th>Location</th>
+                    {canEditAppointments && <th style={{ width: '160px' }}>Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -818,10 +1001,38 @@ export function VaultTab({
                     .map((apt) => (
                       <tr key={apt.id}>
                         <td>{formatDate(apt.date)}</td>
-                        <td>{apt.time}</td>
-                        <td>{apt.doctorName}</td>
+                        <td>{apt.time || '-'}</td>
+                        <td>{apt.doctorName || '-'}</td>
                         <td>{apt.purpose}</td>
                         <td>{apt.location || '-'}</td>
+                        {canEditAppointments && (
+                          <td>
+                            <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                              <button
+                                className="btn btn-sm"
+                                disabled={apptActionInFlight === apt.id}
+                                style={{ background: 'var(--success, #16a34a)', color: '#fff', border: 'none', fontSize: '0.75rem', padding: '2px 8px', borderRadius: '4px', cursor: 'pointer' }}
+                                onClick={async () => {
+                                  setApptActionInFlight(apt.id);
+                                  await api.updateVaultAppointment(circleId, apt.id, { status: 'completed' });
+                                  setApptActionInFlight(null);
+                                  onRefresh();
+                                }}
+                              >✓ Done</button>
+                              <button
+                                className="btn btn-sm"
+                                disabled={apptActionInFlight === apt.id}
+                                style={{ background: 'var(--error)', color: '#fff', border: 'none', fontSize: '0.75rem', padding: '2px 8px', borderRadius: '4px', cursor: 'pointer' }}
+                                onClick={async () => {
+                                  setApptActionInFlight(apt.id);
+                                  await api.updateVaultAppointment(circleId, apt.id, { status: 'cancelled' });
+                                  setApptActionInFlight(null);
+                                  onRefresh();
+                                }}
+                              >✕ Cancel</button>
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     ))}
                 </tbody>

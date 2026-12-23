@@ -61,6 +61,7 @@ export default function CareCircleDetail() {
   const canEditContacts = currentMember?.permissions.canEditContacts;
   const canEditAccounts = currentMember?.permissions.canEditAccounts;
   const canEditDocuments = currentMember?.permissions.canEditDocuments;
+  const canEditAppointments = currentMember?.role === 'owner' || currentMember?.role === 'caregiver';
 
   const { isConnected, subscribe } = useWebSocket(id);
 
@@ -580,6 +581,7 @@ export default function CareCircleDetail() {
           canEditContacts={canEditContacts}
           canEditAccounts={canEditAccounts}
           canEditDocuments={canEditDocuments}
+          canEditAppointments={canEditAppointments}
           onRefresh={loadVaultData}
         />
       )}
