@@ -164,13 +164,12 @@ jobs:
 
       - name: Deploy Caregiver Portal to Vercel
         if: steps.check-secrets.outputs.skip != 'true'
-        working-directory: ./caregiver-portal
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID_CAREGIVER }}
           VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN_CAREGIVER }}
-        run: npx vercel --prod --token $VERCEL_TOKEN --yes --build-env VITE_SENTRY_DSN=$VITE_SENTRY_DSN
+        run: npx vercel --prod --token $VERCEL_TOKEN --yes --scope karunaais-projects -p caregiver-portal --build-env VITE_SENTRY_DSN=$VITE_SENTRY_DSN
 
   deploy-admin-portal:
     name: Deploy Admin Portal to Vercel
@@ -209,13 +208,12 @@ jobs:
         # identical command. continue-on-error keeps smoke tests running for
         # the backend + caregiver portal until the dashboard is fixed.
         continue-on-error: true
-        working-directory: ./admin-portal
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID_ADMIN }}
           VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN_ADMIN }}
-        run: npx vercel --prod --token $VERCEL_TOKEN --yes --build-env VITE_SENTRY_DSN=$VITE_SENTRY_DSN
+        run: npx vercel --prod --token $VERCEL_TOKEN --yes --scope karunaais-projects -p admin-portal --build-env VITE_SENTRY_DSN=$VITE_SENTRY_DSN
 
   smoke-test:
     name: Post-Deploy Smoke Tests
