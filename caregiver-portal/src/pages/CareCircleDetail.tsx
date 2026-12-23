@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import api from '../services/api';
 import type { CareCircle, CareCircleMember, SyncData, DashboardData } from '../types';
-import { AlertsPanel, HealthCard, AdherenceCard, ActivityMonitor, RecoveryRequests, ApprovalsPanel } from '../components/dashboard';
+import { AlertsPanel, HealthCard, AdherenceCard, ActivityMonitor, RecoveryRequests, ApprovalsPanel, HealthChart, AdherenceChart, ConversationFeed } from '../components/dashboard';
 import { OverviewTab, MembersTab, VaultTab, NotesTab, AgentSetupTab } from '../components/circle';
 import AgentChat from '../components/circle/AgentChat';
 import ErrorBoundary from '../components/ErrorBoundary';
@@ -49,6 +49,8 @@ export default function CareCircleDetail() {
   const [renameError, setRenameError] = useState('');
   const [isDeletingCircle, setIsDeletingCircle] = useState(false);
   const [deleteCircleError, setDeleteCircleError] = useState('');
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
 
   const { showToast } = useToast();
   const currentMember = members.find((m) => m.userId === user?.id);
@@ -201,7 +203,6 @@ export default function CareCircleDetail() {
   };
 
   const handleDeleteCircle = async () => {
-    if (!confirm(`Delete "${circle?.name}"? This will permanently remove all circle data and cannot be undone.`)) return;
     setDeleteCircleError('');
     setIsDeletingCircle(true);
     const result = await api.deleteCareCircle(id!);
@@ -495,6 +496,21 @@ export default function CareCircleDetail() {
                 </ErrorBoundary>
               </div>
 
+              {/* Health trend + Adherence history row */}
+              <div className="grid grid-2" style={{ gap: '1.5rem' }}>
+                <ErrorBoundary>
+                  <HealthChart circleId={id!} />
+                </ErrorBoundary>
+                <ErrorBoundary>
+                  <AdherenceChart circleId={id!} />
+                </ErrorBoundary>
+              </div>
+
+              {/* WhatsApp conversation feed */}
+              <ErrorBoundary>
+                <ConversationFeed circleId={id!} patientName={circle.elderlyName || circle.name} />
+              </ErrorBoundary>
+
               {/* Activity Monitor */}
               <ErrorBoundary>
                 <ActivityMonitor
@@ -667,19 +683,52 @@ export default function CareCircleDetail() {
               <div style={{ borderTop: '1px solid var(--border)', paddingTop: '1.5rem' }}>
                 <h3 style={{ color: 'var(--error)', marginBottom: '0.5rem' }}>Danger Zone</h3>
                 <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', marginBottom: '1rem' }}>
-                  Permanently deletes this care circle, all health data, medications, notes, and member associations.
+                  Permanently deletes this care circle, all health data, medications, notes, and member associations. This cannot be undone.
                 </p>
-                {deleteCircleError && (
-                  <div className="alert alert-error" style={{ margin: '0 0 1rem' }}>{deleteCircleError}</div>
+                {!showDeleteConfirm ? (
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    onClick={() => { setDeleteConfirmText(''); setShowDeleteConfirm(true); }}
+                  >
+                    Delete Circle
+                  </button>
+                ) : (
+                  <div style={{ background: '#fff5f5', border: '1px solid #fed7d7', borderRadius: '8px', padding: '1rem' }}>
+                    <p style={{ fontSize: '0.875rem', marginBottom: '0.75rem', color: '#c53030', fontWeight: 500 }}>
+                      Type <strong>{circle?.name}</strong> to confirm deletion:
+                    </p>
+                    <input
+                      className="form-input"
+                      value={deleteConfirmText}
+                      onChange={e => setDeleteConfirmText(e.target.value)}
+                      placeholder={circle?.name}
+                      style={{ marginBottom: '0.75rem' }}
+                      disabled={isDeletingCircle}
+                    />
+                    {deleteCircleError && (
+                      <div className="alert alert-error" style={{ margin: '0 0 0.75rem' }}>{deleteCircleError}</div>
+                    )}
+                    <div style={{ display: 'flex', gap: '0.5rem' }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setShowDeleteConfirm(false)}
+                        disabled={isDeletingCircle}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={handleDeleteCircle}
+                        disabled={isDeletingCircle || deleteConfirmText !== circle?.name}
+                      >
+                        {isDeletingCircle ? 'Deleting...' : 'Permanently Delete'}
+                      </button>
+                    </div>
+                  </div>
                 )}
-                <button
-                  type="button"
-                  className="btn btn-danger"
-                  onClick={handleDeleteCircle}
-                  disabled={isDeletingCircle}
-                >
-                  {isDeletingCircle ? 'Deleting...' : 'Delete Circle'}
-                </button>
               </div>
             </div>
           </div>

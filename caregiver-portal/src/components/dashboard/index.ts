@@ -5,3 +5,6 @@ export { ActivityMonitor } from './ActivityMonitor';
 export { RecoveryRequests } from './RecoveryRequests';
 export { ApprovalsPanel } from './ApprovalsPanel';
 export { WhatsAppStatus } from './WhatsAppStatus';
+export { HealthChart } from './HealthChart';
+export { AdherenceChart } from './AdherenceChart';
+export { ConversationFeed } from './ConversationFeed';
