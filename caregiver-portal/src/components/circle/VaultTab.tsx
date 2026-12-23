@@ -17,6 +17,12 @@ interface VaultTabProps {
   onRefresh: () => void;
 }
 
+function daysUntilRefill(refillDate: string | undefined): number | null {
+  if (!refillDate) return null;
+  const diff = new Date(refillDate).getTime() - Date.now();
+  return Math.ceil(diff / (1000 * 60 * 60 * 24));
+}
+
 function AddMedicationForm({ circleId, onSaved }: { circleId: string; onSaved: () => void }) {
   const [name, setName] = useState('');
   const [dosage, setDosage] = useState('');
@@ -24,6 +30,9 @@ function AddMedicationForm({ circleId, onSaved }: { circleId: string; onSaved: (
   const [timing, setTiming] = useState<string[]>(['morning']);
   const [prescribedBy, setPrescribedBy] = useState('');
   const [notes, setNotes] = useState('');
+  const [stockCount, setStockCount] = useState('');
+  const [stockUnit, setStockUnit] = useState('tablets');
+  const [refillDate, setRefillDate] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -45,10 +54,14 @@ function AddMedicationForm({ circleId, onSaved }: { circleId: string; onSaved: (
       frequency,
       timing: timing.length > 0 ? timing : ['morning'],
       instructions: instructionParts.join('. ') || undefined,
+      stockCount: stockCount ? parseInt(stockCount, 10) : undefined,
+      stockUnit: stockUnit || undefined,
+      refillDate: refillDate || undefined,
     });
     setSaving(false);
     if (result.success) {
-      setName(''); setDosage(''); setFrequency('once_daily'); setTiming(['morning']); setPrescribedBy(''); setNotes('');
+      setName(''); setDosage(''); setFrequency('once_daily'); setTiming(['morning']);
+      setPrescribedBy(''); setNotes(''); setStockCount(''); setStockUnit('tablets'); setRefillDate('');
       onSaved();
     } else {
       setError(result.error || 'Failed to save');
@@ -95,6 +108,23 @@ function AddMedicationForm({ circleId, onSaved }: { circleId: string; onSaved: (
               }}>{t}</button>
             ))}
           </div>
+        </div>
+        <div>
+          <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Stock count</label>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <input className="form-input" type="number" min="0" value={stockCount} onChange={(e) => setStockCount(e.target.value)} placeholder="e.g. 30" disabled={saving} style={{ flex: 1 }} />
+            <select className="form-input" value={stockUnit} onChange={(e) => setStockUnit(e.target.value)} disabled={saving} style={{ width: '110px' }}>
+              <option value="tablets">tablets</option>
+              <option value="capsules">capsules</option>
+              <option value="ml">ml</option>
+              <option value="doses">doses</option>
+              <option value="strips">strips</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Next refill date</label>
+          <input className="form-input" type="date" value={refillDate} onChange={(e) => setRefillDate(e.target.value)} disabled={saving} />
         </div>
         <div style={{ gridColumn: '1 / -1' }}>
           <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Notes / instructions</label>
@@ -634,9 +664,17 @@ export function VaultTab({
       {canViewVault && (
         <div>
           {isVaultLoading ? (
-            <div style={{ textAlign: 'center', padding: '2rem' }}>
-              <div className="spinner" />
-              <p style={{ marginTop: '0.5rem', color: 'var(--text-muted)' }}>Loading vault data…</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+              {[1, 2, 3].map(i => (
+                <div key={i} className="card">
+                  <div className="skeleton-card">
+                    <div className="skeleton-line" style={{ width: '30%', height: '18px' }} />
+                    <div className="skeleton-line" style={{ width: '80%' }} />
+                    <div className="skeleton-line" style={{ width: '60%' }} />
+                    <div className="skeleton-line" style={{ width: '70%' }} />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : vaultData ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
@@ -657,7 +695,14 @@ export function VaultTab({
               <AddMedicationForm circleId={circleId} onSaved={() => { setShowAddMed(false); onRefresh(); }} />
             )}
             {vaultData.medications.length === 0 ? (
-              <p className="text-muted" style={{ marginTop: showAddMed ? '1rem' : 0 }}>No medications recorded</p>
+              <div className="empty-state" style={{ marginTop: showAddMed ? '1rem' : 0 }}>
+                <div className="empty-state-icon">💊</div>
+                <h4 className="empty-state-title">No medications yet</h4>
+                <p className="text-muted">Add medications to track dosage, timing, and refills.</p>
+                {canEditMedications && !showAddMed && (
+                  <button className="btn btn-secondary btn-sm" style={{ marginTop: '0.75rem' }} onClick={() => setShowAddMed(true)}>+ Add first medication</button>
+                )}
+              </div>
             ) : (
               <table className="table">
                 <thead>
@@ -666,21 +711,40 @@ export function VaultTab({
                     <th>Dosage</th>
                     <th>Frequency</th>
                     <th>Timing</th>
+                    <th>Stock / Refill</th>
                     {canEditMedications && <th style={{ width: '60px' }} />}
                   </tr>
                 </thead>
                 <tbody>
-                  {vaultData.medications.map((med) => (
-                    <tr key={med.id}>
-                      <td><strong>{med.name}</strong></td>
-                      <td>{med.dosage || '-'}</td>
-                      <td>{med.frequency || '-'}</td>
-                      <td>{med.timing?.join(', ') || '-'}</td>
-                      {canEditMedications && (
-                        <td><DeleteButton circleId={circleId} table="medications" itemId={med.id} onDeleted={onRefresh} /></td>
-                      )}
-                    </tr>
-                  ))}
+                  {vaultData.medications.map((med) => {
+                    const days = daysUntilRefill(med.refillDate);
+                    const refillWarning = days !== null && days <= 7;
+                    const refillOverdue = days !== null && days < 0;
+                    return (
+                      <tr key={med.id} style={refillWarning ? { background: refillOverdue ? 'rgba(239,68,68,0.06)' : 'rgba(234,179,8,0.06)' } : undefined}>
+                        <td><strong>{med.name}</strong></td>
+                        <td>{med.dosage || '-'}</td>
+                        <td>{med.frequency || '-'}</td>
+                        <td>{med.timing?.join(', ') || '-'}</td>
+                        <td>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                            {med.stockCount != null && (
+                              <span style={{ fontSize: '0.8rem' }}>{med.stockCount} {med.stockUnit || 'units'}</span>
+                            )}
+                            {med.refillDate && (
+                              <span style={{ fontSize: '0.75rem', color: refillOverdue ? 'var(--error)' : refillWarning ? '#ca8a04' : 'var(--text-muted)' }}>
+                                {refillOverdue ? '⚠ Overdue' : refillWarning ? `⚠ Due in ${days}d` : `Refill ${formatDate(med.refillDate)}`}
+                              </span>
+                            )}
+                            {!med.stockCount && !med.refillDate && <span className="text-muted" style={{ fontSize: '0.8rem' }}>-</span>}
+                          </div>
+                        </td>
+                        {canEditMedications && (
+                          <td><DeleteButton circleId={circleId} table="medications" itemId={med.id} onDeleted={onRefresh} /></td>
+                        )}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}
@@ -700,7 +764,14 @@ export function VaultTab({
               <AddDoctorForm circleId={circleId} onSaved={() => { setShowAddDoctor(false); onRefresh(); }} />
             )}
             {vaultData.doctors.length === 0 ? (
-              <p className="text-muted" style={{ marginTop: showAddDoctor ? '1rem' : 0 }}>No doctors recorded</p>
+              <div className="empty-state" style={{ marginTop: showAddDoctor ? '1rem' : 0 }}>
+                <div className="empty-state-icon">🩺</div>
+                <h4 className="empty-state-title">No doctors yet</h4>
+                <p className="text-muted">Add treating doctors for quick contact during emergencies.</p>
+                {canEditMedications && !showAddDoctor && (
+                  <button className="btn btn-secondary btn-sm" style={{ marginTop: '0.75rem' }} onClick={() => setShowAddDoctor(true)}>+ Add first doctor</button>
+                )}
+              </div>
             ) : (
               <div className="grid grid-2">
                 {vaultData.doctors.map((doc) => (
@@ -724,7 +795,11 @@ export function VaultTab({
           <div className="card">
             <h3 className="card-title" style={{ marginBottom: '1rem' }}>Upcoming Appointments</h3>
             {vaultData.appointments.filter((a) => a.status === 'scheduled').length === 0 ? (
-              <p className="text-muted">No upcoming appointments</p>
+              <div className="empty-state">
+                <div className="empty-state-icon">📅</div>
+                <h4 className="empty-state-title">No upcoming appointments</h4>
+                <p className="text-muted">Track doctor visits and follow-ups here.</p>
+              </div>
             ) : (
               <table className="table">
                 <thead>
@@ -768,7 +843,14 @@ export function VaultTab({
               <AddContactForm circleId={circleId} onSaved={() => { setShowAddContact(false); onRefresh(); }} />
             )}
             {vaultData.contacts.filter((c) => c.isEmergency).length === 0 ? (
-              <p className="text-muted" style={{ marginTop: showAddContact ? '1rem' : 0 }}>No emergency contacts recorded</p>
+              <div className="empty-state" style={{ marginTop: showAddContact ? '1rem' : 0 }}>
+                <div className="empty-state-icon">🚨</div>
+                <h4 className="empty-state-title">No emergency contacts</h4>
+                <p className="text-muted">Add family members or neighbours to call in an emergency.</p>
+                {canEditContacts && !showAddContact && (
+                  <button className="btn btn-secondary btn-sm" style={{ marginTop: '0.75rem' }} onClick={() => setShowAddContact(true)}>+ Add first contact</button>
+                )}
+              </div>
             ) : (
               <div className="grid grid-3">
                 {vaultData.contacts
@@ -806,7 +888,14 @@ export function VaultTab({
               <AddInsuranceForm circleId={circleId} onSaved={() => { setShowAddInsurance(false); onRefresh(); }} />
             )}
             {(vaultData.accounts ?? []).filter(a => INSURANCE_TYPE_KEYS.has(a.type)).length === 0 ? (
-              <p className="text-muted" style={{ marginTop: showAddInsurance ? '1rem' : 0 }}>No insurance policies recorded</p>
+              <div className="empty-state" style={{ marginTop: showAddInsurance ? '1rem' : 0 }}>
+                <div className="empty-state-icon">🛡️</div>
+                <h4 className="empty-state-title">No insurance policies</h4>
+                <p className="text-muted">Record health, life, and other policies for quick access.</p>
+                {canEditAccounts && !showAddInsurance && (
+                  <button className="btn btn-secondary btn-sm" style={{ marginTop: '0.75rem' }} onClick={() => setShowAddInsurance(true)}>+ Add first policy</button>
+                )}
+              </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
                 {(vaultData.accounts ?? []).filter(a => INSURANCE_TYPE_KEYS.has(a.type)).map((policy) => {
@@ -849,7 +938,14 @@ export function VaultTab({
               <AddDocumentForm circleId={circleId} onSaved={() => { setShowAddDocument(false); onRefresh(); }} />
             )}
             {(vaultData.documents ?? []).length === 0 ? (
-              <p className="text-muted" style={{ marginTop: showAddDocument ? '1rem' : 0 }}>No documents recorded</p>
+              <div className="empty-state" style={{ marginTop: showAddDocument ? '1rem' : 0 }}>
+                <div className="empty-state-icon">🪪</div>
+                <h4 className="empty-state-title">No identity documents</h4>
+                <p className="text-muted">Store Aadhaar, PAN, passport and other IDs securely.</p>
+                {canEditDocuments && !showAddDocument && (
+                  <button className="btn btn-secondary btn-sm" style={{ marginTop: '0.75rem' }} onClick={() => setShowAddDocument(true)}>+ Add first document</button>
+                )}
+              </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
                 {(vaultData.documents ?? []).map((doc) => {
@@ -897,7 +993,14 @@ export function VaultTab({
               <AddAccountForm circleId={circleId} onSaved={() => { setShowAddAccount(false); onRefresh(); }} />
             )}
             {(vaultData.accounts ?? []).filter(a => !INSURANCE_TYPE_KEYS.has(a.type)).length === 0 ? (
-              <p className="text-muted" style={{ marginTop: (showAddAccount || showImport) ? '1rem' : 0 }}>No accounts recorded</p>
+              <div className="empty-state" style={{ marginTop: (showAddAccount || showImport) ? '1rem' : 0 }}>
+                <div className="empty-state-icon">🏦</div>
+                <h4 className="empty-state-title">No accounts recorded</h4>
+                <p className="text-muted">Add bank accounts, UPI apps, and investments for the family record.</p>
+                {canEditAccounts && !showAddAccount && !showImport && (
+                  <button className="btn btn-secondary btn-sm" style={{ marginTop: '0.75rem' }} onClick={() => setShowAddAccount(true)}>+ Add first account</button>
+                )}
+              </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
                 {(vaultData.accounts ?? []).filter(a => !INSURANCE_TYPE_KEYS.has(a.type)).map((account) => {

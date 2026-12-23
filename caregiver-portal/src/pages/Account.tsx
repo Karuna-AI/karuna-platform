@@ -4,6 +4,57 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import api, { OwnedCircleSummary } from '../services/api';
 
+const NOTIF_KEY = 'karuna_notif_prefs';
+
+type NotifPrefs = {
+  missedDoseWhatsapp: boolean;
+  weeklySummary: boolean;
+  refillWarning: boolean;
+  criticalAlerts: boolean;
+};
+
+const DEFAULT_PREFS: NotifPrefs = {
+  missedDoseWhatsapp: true,
+  weeklySummary: true,
+  refillWarning: true,
+  criticalAlerts: true,
+};
+
+function loadPrefs(): NotifPrefs {
+  try {
+    const raw = localStorage.getItem(NOTIF_KEY);
+    if (raw) return { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+  } catch { /* ignore */ }
+  return { ...DEFAULT_PREFS };
+}
+
+function ToggleRow({ label, description, checked, onChange }: {
+  label: string; description: string; checked: boolean; onChange: (v: boolean) => void;
+}) {
+  return (
+    <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', cursor: 'pointer', padding: '0.75rem 0', borderBottom: '1px solid var(--border)' }}>
+      <div>
+        <div style={{ fontWeight: 500, fontSize: '0.9rem' }}>{label}</div>
+        <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '2px' }}>{description}</div>
+      </div>
+      <div
+        onClick={() => onChange(!checked)}
+        style={{
+          position: 'relative', flexShrink: 0, width: '44px', height: '24px',
+          borderRadius: '12px', background: checked ? 'var(--primary)' : 'var(--border)',
+          transition: 'background 0.2s', cursor: 'pointer',
+        }}
+      >
+        <div style={{
+          position: 'absolute', top: '3px', left: checked ? '23px' : '3px',
+          width: '18px', height: '18px', borderRadius: '50%', background: '#fff',
+          boxShadow: '0 1px 3px rgba(0,0,0,0.3)', transition: 'left 0.2s',
+        }} />
+      </div>
+    </label>
+  );
+}
+
 /**
  * Account & privacy page — GDPR self-service:
  *  - download a full JSON export of the user's data
@@ -21,6 +72,19 @@ export default function Account() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [ownedCircles, setOwnedCircles] = useState<OwnedCircleSummary[] | null>(null);
   const [confirmOwned, setConfirmOwned] = useState(false);
+  const [notifPrefs, setNotifPrefs] = useState<NotifPrefs>(loadPrefs);
+  const [notifSaved, setNotifSaved] = useState(false);
+
+  const updatePref = (key: keyof NotifPrefs) => (val: boolean) => {
+    setNotifPrefs(p => ({ ...p, [key]: val }));
+    setNotifSaved(false);
+  };
+
+  const saveNotifPrefs = () => {
+    localStorage.setItem(NOTIF_KEY, JSON.stringify(notifPrefs));
+    setNotifSaved(true);
+    setTimeout(() => setNotifSaved(false), 2000);
+  };
 
   const handleExport = async () => {
     setIsExporting(true);
@@ -79,6 +143,42 @@ export default function Account() {
         </div>
         <p><strong>Name:</strong> {user?.name}</p>
         <p><strong>Email:</strong> {user?.email}</p>
+      </div>
+
+      <div className="card" style={{ marginBottom: '1.5rem' }}>
+        <div className="card-header">
+          <h2 className="card-title">Notification preferences</h2>
+        </div>
+        <div style={{ marginBottom: '0.5rem' }}>
+          <ToggleRow
+            label="Missed dose alerts"
+            description="Get notified on WhatsApp when a medication dose is missed"
+            checked={notifPrefs.missedDoseWhatsapp}
+            onChange={updatePref('missedDoseWhatsapp')}
+          />
+          <ToggleRow
+            label="Refill reminders"
+            description="Alert when a medication is due for refill within 7 days"
+            checked={notifPrefs.refillWarning}
+            onChange={updatePref('refillWarning')}
+          />
+          <ToggleRow
+            label="Critical health alerts"
+            description="Immediate alerts for abnormal health readings or emergencies"
+            checked={notifPrefs.criticalAlerts}
+            onChange={updatePref('criticalAlerts')}
+          />
+          <ToggleRow
+            label="Weekly summary"
+            description="Weekly digest of adherence, check-ins, and upcoming appointments"
+            checked={notifPrefs.weeklySummary}
+            onChange={updatePref('weeklySummary')}
+          />
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '1rem' }}>
+          <button className="btn btn-primary btn-sm" onClick={saveNotifPrefs}>Save preferences</button>
+          {notifSaved && <span style={{ color: 'var(--success, #16a34a)', fontSize: '0.85rem' }}>✓ Saved</span>}
+        </div>
       </div>
 
       <div className="card" style={{ marginBottom: '1.5rem' }}>

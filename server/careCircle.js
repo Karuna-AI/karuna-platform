@@ -2282,6 +2282,9 @@ router.post('/circles/:circleId/vault/medications', ...vaultWriteRoute({
     frequency: b.frequency || null,
     timing: Array.isArray(b.timing) ? b.timing : (b.timing ? [b.timing] : null),
     instructions: b.instructions || null,
+    refill_date: b.refillDate || null,
+    stock_count: b.stockCount != null ? parseInt(b.stockCount, 10) : null,
+    stock_unit: b.stockUnit || null,
   }),
 }));
 

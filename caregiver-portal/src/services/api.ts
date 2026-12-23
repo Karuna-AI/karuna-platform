@@ -228,6 +228,9 @@ class ApiService {
     frequency?: string;
     timing?: string[];
     instructions?: string;
+    refillDate?: string;
+    stockCount?: number;
+    stockUnit?: string;
   }): Promise<ApiResponse<Record<string, unknown>>> {
     try {
       const response = await this.client.post(`/care/circles/${circleId}/vault/medications`, data);
@@ -512,6 +515,18 @@ class ApiService {
         data.contacts = data.contacts.map((c: any) => ({
           ...c,
           isEmergency: c.isEmergency ?? c.is_emergency,
+        }));
+      }
+      // Medications: normalize snake_case fields to camelCase.
+      if (data && Array.isArray(data.medications)) {
+        data.medications = data.medications.map((m: any) => ({
+          ...m,
+          refillDate: m.refillDate ?? m.refill_date ?? undefined,
+          stockCount: m.stockCount ?? m.stock_count ?? undefined,
+          stockUnit: m.stockUnit ?? m.stock_unit ?? undefined,
+          prescribedBy: m.prescribedBy ?? m.prescribing_doctor ?? undefined,
+          createdAt: m.createdAt ?? m.created_at,
+          updatedAt: m.updatedAt ?? m.updated_at,
         }));
       }
       return { success: true, data };

@@ -92,6 +92,8 @@ export interface VaultMedication {
   startDate?: string;
   endDate?: string;
   refillDate?: string;
+  stockCount?: number;
+  stockUnit?: string;
   notes?: string;
   createdAt: string;
   updatedAt: string;
