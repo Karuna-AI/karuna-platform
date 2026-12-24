@@ -545,3 +545,13 @@ input, select, textarea {
     font-size: 0.8rem;
   }
 }
+
+.badge-secondary {
+  background: rgba(74, 144, 164, 0.1);
+  color: var(--primary);
+}
+
+.badge-primary {
+  background: var(--primary);
+  color: #fff;
+}
