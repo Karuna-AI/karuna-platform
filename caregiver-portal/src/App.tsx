@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider, useToast } from './context/ToastContext';
 
 import Layout from './components/Layout';
+import Landing from './pages/Landing';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
@@ -34,6 +35,30 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   }
 
   return <Layout>{children}</Layout>;
+}
+
+function HomeRoute() {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="page" style={{ justifyContent: 'center', alignItems: 'center' }}>
+        <div className="loading">
+          <div className="spinner" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Landing />;
+  }
+
+  return (
+    <Layout>
+      <Dashboard />
+    </Layout>
+  );
 }
 
 function PublicRoute({ children }: { children: React.ReactNode }) {
@@ -112,15 +137,8 @@ function AppRoutes() {
       {/* Email verification (always public — link arrives via email) */}
       <Route path="/verify-email/:token" element={<VerifyEmail />} />
 
-      {/* Protected routes */}
-      <Route
-        path="/"
-        element={
-          <ProtectedRoute>
-            <Dashboard />
-          </ProtectedRoute>
-        }
-      />
+      {/* Home: Landing for guests, Dashboard for authenticated */}
+      <Route path="/" element={<HomeRoute />} />
       <Route
         path="/circles/:id"
         element={

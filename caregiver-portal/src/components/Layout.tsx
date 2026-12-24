@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import FloatingAgent from './FloatingAgent';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -60,6 +61,8 @@ export default function Layout({ children }: LayoutProps) {
       <footer style={{ padding: '1rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.875rem' }}>
         Karuna Caregiver Portal
       </footer>
+
+      <FloatingAgent />
     </div>
   );
 }
