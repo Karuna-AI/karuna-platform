@@ -109,20 +109,20 @@ export default function FloatingAgent() {
             width: '52px',
             height: '52px',
             borderRadius: '50%',
-            background: 'linear-gradient(135deg, #25d366, #1a7a3a)',
+            background: '#4A90A4',
             border: 'none',
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            boxShadow: '0 4px 16px rgba(37,211,102,0.4)',
+            boxShadow: '0 4px 16px rgba(74,144,164,0.4)',
             zIndex: 1000,
             fontSize: '20px',
             transition: 'transform 0.15s, box-shadow 0.15s',
           }}
           onMouseEnter={e => {
             (e.currentTarget as HTMLButtonElement).style.transform = 'scale(1.08)';
-            (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 6px 24px rgba(37,211,102,0.5)';
+            (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 6px 24px rgba(74,144,164,0.5)';
           }}
           onMouseLeave={e => {
             (e.currentTarget as HTMLButtonElement).style.transform = 'scale(1)';
@@ -262,7 +262,7 @@ export default function FloatingAgent() {
               onClick={handleSend}
               disabled={!input.trim() || loading}
               style={{
-                background: input.trim() && !loading ? 'linear-gradient(135deg,#25d366,#1a7a3a)' : '#2d3148',
+                background: input.trim() && !loading ? '#4A90A4' : '#2d3148',
                 border: 'none', borderRadius: '8px',
                 width: '36px', height: '36px',
                 cursor: input.trim() && !loading ? 'pointer' : 'default',
