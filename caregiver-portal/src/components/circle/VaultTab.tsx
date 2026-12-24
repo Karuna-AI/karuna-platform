@@ -666,6 +666,77 @@ function AddDocumentForm({ circleId, onSaved }: { circleId: string; onSaved: () 
   );
 }
 
+function ContactCard({ contact, circleId, canEdit, onRefresh }: {
+  contact: { id: string; name: string; relationship?: string; phone?: string; isEmergency?: boolean };
+  circleId: string;
+  canEdit: boolean;
+  onRefresh: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(contact.name);
+  const [relationship, setRelationship] = useState(contact.relationship || '');
+  const [phone, setPhone] = useState(contact.phone || '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSave = async () => {
+    if (!name.trim()) { setError('Name is required'); return; }
+    setSaving(true); setError('');
+    const result = await api.updateVaultContact(circleId, contact.id, {
+      name: name.trim(),
+      relationship: relationship.trim() || undefined,
+      phone: phone.trim() || undefined,
+    });
+    setSaving(false);
+    if (result.success) { setEditing(false); onRefresh(); }
+    else setError(result.error || 'Failed to save');
+  };
+
+  if (editing) {
+    return (
+      <div style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: '8px', border: '1px solid var(--primary)' }}>
+        {error && <p style={{ color: 'var(--error)', fontSize: '0.8rem', marginBottom: '0.5rem' }}>{error}</p>}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <div>
+            <label style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', marginBottom: '2px' }}>Name *</label>
+            <input className="form-input" value={name} onChange={e => setName(e.target.value)} disabled={saving} />
+          </div>
+          <div>
+            <label style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', marginBottom: '2px' }}>Relationship</label>
+            <input className="form-input" value={relationship} onChange={e => setRelationship(e.target.value)} placeholder="e.g. Daughter" disabled={saving} />
+          </div>
+          <div>
+            <label style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', marginBottom: '2px' }}>Phone</label>
+            <input className="form-input" value={phone} onChange={e => setPhone(e.target.value)} placeholder="+91 98765 43210" disabled={saving} />
+          </div>
+          <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.25rem' }}>
+            <button className="btn btn-primary btn-sm" onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => { setEditing(false); setError(''); setName(contact.name); setRelationship(contact.relationship || ''); setPhone(contact.phone || ''); }}>Cancel</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: '8px', position: 'relative' }}>
+      {canEdit && (
+        <div style={{ position: 'absolute', top: '8px', right: '8px', display: 'flex', gap: '4px', alignItems: 'center' }}>
+          <button
+            onClick={() => setEditing(true)}
+            style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.8rem', padding: '2px 6px', borderRadius: '4px' }}
+            title="Edit"
+          >✎</button>
+          <DeleteButton circleId={circleId} table="contacts" itemId={contact.id} onDeleted={onRefresh} />
+        </div>
+      )}
+      <h4 style={{ paddingRight: canEdit ? '64px' : 0 }}>{contact.name}</h4>
+      <p className="text-muted">{contact.relationship}</p>
+      {contact.phone && <p>Phone: {contact.phone}</p>}
+    </div>
+  );
+}
+
 function DeleteButton({ circleId, table, itemId, onDeleted, disabled }: {
   circleId: string; table: string; itemId: string; onDeleted: () => void; disabled?: boolean;
 }) {
@@ -1067,16 +1138,13 @@ export function VaultTab({
                 {vaultData.contacts
                   .filter((c) => c.isEmergency)
                   .map((contact) => (
-                    <div key={contact.id} style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: '8px', position: 'relative' }}>
-                      {canEditContacts && (
-                        <div style={{ position: 'absolute', top: '8px', right: '8px' }}>
-                          <DeleteButton circleId={circleId} table="contacts" itemId={contact.id} onDeleted={onRefresh} />
-                        </div>
-                      )}
-                      <h4>{contact.name}</h4>
-                      <p className="text-muted">{contact.relationship}</p>
-                      {contact.phone && <p>Phone: {contact.phone}</p>}
-                    </div>
+                    <ContactCard
+                      key={contact.id}
+                      contact={contact}
+                      circleId={circleId}
+                      canEdit={!!canEditContacts}
+                      onRefresh={onRefresh}
+                    />
                   ))}
               </div>
             )}

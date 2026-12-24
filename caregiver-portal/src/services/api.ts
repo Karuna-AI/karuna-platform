@@ -382,20 +382,55 @@ class ApiService {
     file?: File;
   }): Promise<ApiResponse<Record<string, unknown>>> {
     try {
-      const form = new FormData();
-      form.append('title', data.title);
-      form.append('type', data.type);
-      if (data.description) form.append('description', data.description);
-      if (data.expiryDate) form.append('expiryDate', data.expiryDate);
-      form.append('isSensitive', String(data.isSensitive ?? true));
-      if (data.file) form.append('file', data.file);
-      const response = await this.client.post(`/care/circles/${circleId}/vault/documents`, form, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+      let fileData: string | undefined;
+      let fileName: string | undefined;
+      let fileType: string | undefined;
+      let fileSize: number | undefined;
+
+      if (data.file) {
+        fileName = data.file.name;
+        fileType = data.file.type;
+        fileSize = data.file.size;
+        fileData = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const result = e.target?.result as string;
+            resolve(result.includes(',') ? result.split(',')[1] : result);
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(data.file!);
+        });
+      }
+
+      const response = await this.client.post(`/care/circles/${circleId}/vault/documents`, {
+        title: data.title,
+        type: data.type,
+        description: data.description,
+        expiryDate: data.expiryDate,
+        isSensitive: data.isSensitive ?? true,
+        fileName,
+        fileType,
+        fileSize,
+        fileData,
       });
-      return { success: true, data: response.data.data };
+      return { success: true, data: response.data.document };
     } catch (error) {
       const axiosError = error as AxiosError<{ error: string }>;
       return { success: false, error: axiosError.response?.data?.error || 'Failed to add document' };
+    }
+  }
+
+  async updateVaultContact(circleId: string, contactId: string, data: {
+    name?: string;
+    relationship?: string;
+    phone?: string;
+  }): Promise<ApiResponse<Record<string, unknown>>> {
+    try {
+      const response = await this.client.put(`/care/circles/${circleId}/vault/contacts/${contactId}`, data);
+      return { success: true, data: response.data };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to update contact' };
     }
   }
 
