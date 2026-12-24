@@ -5,8 +5,62 @@ import type { DashboardMetricsPayload } from '../types';
 
 const REFRESH_INTERVAL_MS = 30_000;
 
+interface DailyPoint { date: string; count: string | number }
+
+function Sparkline({ data, color = 'var(--primary)', height = 56 }: { data: DailyPoint[]; color?: string; height?: number }) {
+  if (!data || data.length < 2) {
+    return <div style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '0.75rem' }}>No data yet</div>;
+  }
+  const values = data.map(d => Number(d.count));
+  const max = Math.max(...values, 1);
+  const w = 300;
+  const pad = 4;
+  const usableW = w - pad * 2;
+  const usableH = height - pad * 2;
+  const pts = values.map((v, i) => {
+    const x = pad + (i / (values.length - 1)) * usableW;
+    const y = pad + (1 - v / max) * usableH;
+    return `${x},${y}`;
+  });
+  const lineD = `M ${pts.join(' L ')}`;
+  const fillD = `${lineD} L ${pad + usableW},${pad + usableH} L ${pad},${pad + usableH} Z`;
+  return (
+    <svg viewBox={`0 0 ${w} ${height}`} style={{ width: '100%', height }} preserveAspectRatio="none">
+      <defs>
+        <linearGradient id={`sg-${color.replace(/[^a-z]/gi, '')}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.18" />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={fillD} fill={`url(#sg-${color.replace(/[^a-z]/gi, '')})`} />
+      <path d={lineD} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={pts[pts.length - 1].split(',')[0]} cy={pts[pts.length - 1].split(',')[1]} r="3.5" fill={color} />
+    </svg>
+  );
+}
+
+function TrendCard({ title, total, change, data, color }: { title: string; total: number; change: string; data: DailyPoint[]; color?: string }) {
+  return (
+    <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <div>
+          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{title}</div>
+          <div style={{ fontSize: '1.75rem', fontWeight: 700, lineHeight: 1.2, marginTop: '2px', color: 'var(--text)' }}>{total.toLocaleString()}</div>
+        </div>
+        <div style={{ fontSize: '0.78rem', color: 'var(--success)', fontWeight: 600, background: 'rgba(34,197,94,0.08)', padding: '2px 8px', borderRadius: '99px', marginTop: '2px' }}>{change}</div>
+      </div>
+      <Sparkline data={data} color={color} height={56} />
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+        <span>{data[0]?.date ? new Date(data[0].date).toLocaleDateString('en', { month: 'short', day: 'numeric' }) : ''}</span>
+        <span>Today</span>
+      </div>
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const [metrics, setMetrics] = useState<DashboardMetricsPayload | null>(null);
+  const [detailed, setDetailed] = useState<{ signups: DailyPoint[]; dailyActiveUsers: DailyPoint[] } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [secondsUntilRefresh, setSecondsUntilRefresh] = useState(30);
@@ -18,12 +72,19 @@ export default function Dashboard() {
     if (abortRef.current) abortRef.current.abort();
     abortRef.current = new AbortController();
     setError(null);
-    const result = await api.getDashboardMetrics();
+    const [summaryResult, detailedResult] = await Promise.all([
+      api.getDashboardMetrics(),
+      api.getDetailedMetrics(30),
+    ]);
     if (abortRef.current?.signal.aborted) return;
-    if (result.success) {
-      setMetrics(result.data);
+    if (summaryResult.success) {
+      setMetrics(summaryResult.data);
     } else {
-      setError(result.error || 'Failed to load metrics');
+      setError(summaryResult.error || 'Failed to load metrics');
+    }
+    if (detailedResult.success) {
+      const d = detailedResult.data as { signups?: DailyPoint[]; dailyActiveUsers?: DailyPoint[] };
+      setDetailed({ signups: d.signups || [], dailyActiveUsers: d.dailyActiveUsers || [] });
     }
     setIsLoading(false);
   };
@@ -55,6 +116,9 @@ export default function Dashboard() {
   if (isLoading) {
     return <div className="loading"><div className="spinner" /></div>;
   }
+
+  const totalSignups = detailed?.signups.reduce((s, d) => s + Number(d.count), 0) ?? 0;
+  const totalDAU = detailed?.dailyActiveUsers.reduce((s, d) => s + Number(d.count), 0) ?? 0;
 
   return (
     <div>
@@ -110,6 +174,26 @@ export default function Dashboard() {
               </div>
             </div>
           </div>
+
+          {/* Growth trend charts */}
+          {detailed && (detailed.signups.length > 0 || detailed.dailyActiveUsers.length > 0) && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', marginBottom: '1.5rem' }}>
+              <TrendCard
+                title="New users (30d)"
+                total={totalSignups}
+                change={`+${metrics?.users?.new_last_month || 0} this month`}
+                data={detailed.signups}
+                color="var(--primary)"
+              />
+              <TrendCard
+                title="Daily active circles (30d)"
+                total={totalDAU}
+                change={`${metrics?.activity?.active_circles || 0} active today`}
+                data={detailed.dailyActiveUsers}
+                color="#22c55e"
+              />
+            </div>
+          )}
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
             <div className="card">
