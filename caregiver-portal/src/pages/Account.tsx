@@ -4,6 +4,97 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import api, { OwnedCircleSummary } from '../services/api';
 
+function EditProfileCard({ currentName, onSaved }: { currentName: string; onSaved: (name: string) => void }) {
+  const { showToast } = useToast();
+  const [name, setName] = useState(currentName);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSave = async () => {
+    if (!name.trim() || name.trim() === currentName) return;
+    setSaving(true); setError('');
+    const result = await api.updateProfile(name.trim());
+    setSaving(false);
+    if (result.success && result.data) {
+      onSaved(result.data.name);
+      showToast('Name updated.', 'success');
+    } else {
+      setError(result.error || 'Failed to update');
+    }
+  };
+
+  return (
+    <div className="form-group" style={{ marginBottom: 0 }}>
+      <label className="form-label">Display name</label>
+      <div style={{ display: 'flex', gap: '0.5rem' }}>
+        <input
+          className="form-input"
+          value={name}
+          onChange={e => { setName(e.target.value); setError(''); }}
+          placeholder="Your name"
+          style={{ flex: 1 }}
+        />
+        <button
+          className="btn btn-primary btn-sm"
+          onClick={handleSave}
+          disabled={saving || !name.trim() || name.trim() === currentName}
+        >
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+      {error && <p style={{ color: 'var(--error)', fontSize: '0.8rem', marginTop: '0.25rem' }}>{error}</p>}
+    </div>
+  );
+}
+
+function ChangePasswordCard() {
+  const { showToast } = useToast();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSave = async () => {
+    setError('');
+    if (!current || !next) { setError('All fields are required'); return; }
+    if (next.length < 8) { setError('New password must be at least 8 characters'); return; }
+    if (next !== confirm) { setError('Passwords do not match'); return; }
+    setSaving(true);
+    const result = await api.changePassword(current, next);
+    setSaving(false);
+    if (result.success) {
+      showToast('Password changed. Please sign in again if prompted.', 'success');
+      setCurrent(''); setNext(''); setConfirm('');
+    } else {
+      setError(result.error || 'Failed to change password');
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+      <div className="form-group" style={{ marginBottom: 0 }}>
+        <label className="form-label">Current password</label>
+        <input className="form-input" type="password" value={current} onChange={e => { setCurrent(e.target.value); setError(''); }} autoComplete="current-password" />
+      </div>
+      <div className="form-group" style={{ marginBottom: 0 }}>
+        <label className="form-label">New password</label>
+        <input className="form-input" type="password" value={next} onChange={e => { setNext(e.target.value); setError(''); }} autoComplete="new-password" placeholder="At least 8 characters" />
+      </div>
+      <div className="form-group" style={{ marginBottom: 0 }}>
+        <label className="form-label">Confirm new password</label>
+        <input className="form-input" type="password" value={confirm} onChange={e => { setConfirm(e.target.value); setError(''); }} autoComplete="new-password" />
+      </div>
+      {error && <p style={{ color: 'var(--error)', fontSize: '0.8rem', margin: 0 }}>{error}</p>}
+      <div>
+        <button className="btn btn-primary btn-sm" onClick={handleSave} disabled={saving}>
+          {saving ? 'Changing…' : 'Change password'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 const NOTIF_KEY = 'karuna_notif_prefs';
 
 type NotifPrefs = {
@@ -141,8 +232,25 @@ export default function Account() {
         <div className="card-header">
           <h2 className="card-title">Profile</h2>
         </div>
-        <p><strong>Name:</strong> {user?.name}</p>
-        <p><strong>Email:</strong> {user?.email}</p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          {user && (
+            <EditProfileCard
+              currentName={user.name}
+              onSaved={() => {}}
+            />
+          )}
+          <div>
+            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Email — </span>
+            <span style={{ fontSize: '0.875rem' }}>{user?.email}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: '1.5rem' }}>
+        <div className="card-header">
+          <h2 className="card-title">Change password</h2>
+        </div>
+        <ChangePasswordCard />
       </div>
 
       <div className="card" style={{ marginBottom: '1.5rem' }}>

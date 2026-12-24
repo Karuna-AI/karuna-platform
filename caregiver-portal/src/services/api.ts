@@ -802,6 +802,27 @@ class ApiService {
     }
   }
 
+  // ── Profile management ───────────────────────────────────────────────────
+  async updateProfile(name: string): Promise<ApiResponse<{ id: string; email: string; name: string }>> {
+    try {
+      const response = await this.client.put('/care/auth/profile', { name });
+      return { success: true, data: response.data.user };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to update profile' };
+    }
+  }
+
+  async changePassword(currentPassword: string, newPassword: string): Promise<ApiResponse<void>> {
+    try {
+      await this.client.post('/care/auth/change-password', { currentPassword, newPassword });
+      return { success: true };
+    } catch (error) {
+      const axiosError = error as AxiosError<{ error: string }>;
+      return { success: false, error: axiosError.response?.data?.error || 'Failed to change password' };
+    }
+  }
+
   // ── GDPR: data export & account deletion ─────────────────────────────────
   async exportMyData(): Promise<ApiResponse<Blob>> {
     try {

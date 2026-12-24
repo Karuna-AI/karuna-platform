@@ -335,8 +335,8 @@ export default function CareCircleDetail() {
             {tab === 'members' && <span>👥</span>}
             {tab === 'vault' && <span>🔒</span>}
             {tab === 'notes' && <span>📝</span>}
-            {tab === 'agent' && <span>🤖</span>}
-            {tab.charAt(0).toUpperCase() + tab.slice(1)}
+            {tab === 'agent' && <span>💬</span>}
+            {tab === 'agent' ? 'WhatsApp' : tab.charAt(0).toUpperCase() + tab.slice(1)}
             {tab === 'dashboard' && dashboardData?.alerts.count ? (
               <span style={{
                 background: 'var(--error)',
@@ -601,6 +601,8 @@ export default function CareCircleDetail() {
         <AgentSetupTab
           circleId={id!}
           patientName={circle.elderlyName || circle.name}
+          whatsappNumber={circle.whatsappNumber}
+          consentStatus={circle.consentStatus}
         />
       )}
 
