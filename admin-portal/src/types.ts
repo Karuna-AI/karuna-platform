@@ -23,6 +23,9 @@ export interface AdminCircle {
   owner_name?: string;
   role?: string;
   joined_at?: string;
+  whatsapp_number?: string;
+  consent_status?: 'pending' | 'granted' | 'declined';
+  preferred_language?: string;
 }
 
 export interface CircleMember {

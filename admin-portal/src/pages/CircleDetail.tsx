@@ -179,6 +179,28 @@ export default function CircleDetail() {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', marginBottom: '1.5rem' }}>
         <div className="card">
           <div className="detail-item">
+            <div className="detail-label">WhatsApp number</div>
+            <div className="detail-value" style={{ fontFamily: 'monospace' }}>
+              {circle.whatsapp_number || <span style={{ color: 'var(--text-muted)', fontFamily: 'inherit' }}>Not set</span>}
+            </div>
+          </div>
+          {circle.whatsapp_number && (
+            <div className="detail-item" style={{ marginTop: '0.5rem' }}>
+              <div className="detail-label">Consent status</div>
+              <div className="detail-value">
+                <span style={{
+                  display: 'inline-block', padding: '2px 8px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 600,
+                  background: circle.consent_status === 'granted' ? '#e8f5e9' : circle.consent_status === 'declined' ? '#ffebee' : '#fff8e1',
+                  color: circle.consent_status === 'granted' ? '#2e7d32' : circle.consent_status === 'declined' ? '#c62828' : '#e65100',
+                }}>
+                  {circle.consent_status === 'granted' ? '✓ Connected' : circle.consent_status === 'declined' ? '✗ Declined' : '⏳ Pending'}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="card">
+          <div className="detail-item">
             <div className="detail-label">Subscription</div>
             <div className="detail-value">{circle.subscription_tier || 'Free'}</div>
           </div>

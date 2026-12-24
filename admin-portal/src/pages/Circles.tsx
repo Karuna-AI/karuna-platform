@@ -98,6 +98,7 @@ export default function Circles() {
                     <th>Care Recipient</th>
                     <th>Owner</th>
                     <th>Members</th>
+                    <th>WhatsApp</th>
                     <th>Status</th>
                     <th>Created</th>
                     <th></th>
@@ -110,6 +111,22 @@ export default function Circles() {
                       <td>{circle.care_recipient_name}</td>
                       <td>{circle.owner_name || '-'}</td>
                       <td>{circle.member_count}</td>
+                      <td>
+                        {circle.whatsapp_number ? (
+                          <div>
+                            <div style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>{circle.whatsapp_number}</div>
+                            <span style={{
+                              fontSize: '0.68rem', padding: '1px 6px', borderRadius: '8px',
+                              background: circle.consent_status === 'granted' ? '#e8f5e9' : circle.consent_status === 'declined' ? '#ffebee' : '#fff8e1',
+                              color: circle.consent_status === 'granted' ? '#2e7d32' : circle.consent_status === 'declined' ? '#c62828' : '#e65100',
+                            }}>
+                              {circle.consent_status === 'granted' ? '✓ Connected' : circle.consent_status === 'declined' ? 'Declined' : 'Pending'}
+                            </span>
+                          </div>
+                        ) : (
+                          <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Not set</span>
+                        )}
+                      </td>
                       <td>
                         {circle.is_active ? (
                           <span className="badge badge-success">Active</span>
