@@ -612,6 +612,17 @@ class ApiService {
           updatedAt: m.updatedAt ?? m.updated_at,
         }));
       }
+      // Documents: normalize snake_case fields to camelCase.
+      if (data && Array.isArray(data.documents)) {
+        data.documents = data.documents.map((d: any) => ({
+          ...d,
+          expiryDate: d.expiryDate ?? d.expiry_date ?? undefined,
+          isSensitive: d.isSensitive ?? d.is_sensitive ?? false,
+          hasFile: d.hasFile ?? d.has_file ?? false,
+          createdAt: d.createdAt ?? d.created_at,
+          updatedAt: d.updatedAt ?? d.updated_at,
+        }));
+      }
       return { success: true, data };
     } catch (error) {
       const axiosError = error as AxiosError<{ error: string }>;

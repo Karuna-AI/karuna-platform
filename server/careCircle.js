@@ -2177,6 +2177,7 @@ router.get('/circles/:circleId/sync', authMiddleware, async (req, res) => {
     const canSeeAppts     = permissions.canViewAppointments && checkConsent(consentData, role, 'health_data');
     const canSeeContacts  = permissions.canViewContacts    && checkConsent(consentData, role, 'contact_info');
     const canSeeAccounts  = permissions.canViewAccounts    && checkConsent(consentData, role, 'financial_data');
+    const canSeeDocs      = permissions.canViewDocuments   && checkConsent(consentData, role, 'personal_documents');
 
     // table names are fixed literals (not user input); `since` is parameterized.
     const vaultQuery = (table, allowed) => {
@@ -2199,13 +2200,14 @@ router.get('/circles/:circleId/sync', authMiddleware, async (req, res) => {
       );
     };
 
-    const [medications, doctors, appointments, contacts, notes, accounts] = await Promise.all([
+    const [medications, doctors, appointments, contacts, notes, accounts, documents] = await Promise.all([
       vaultQuery('vault_medications', canSeeHealth),
       vaultQuery('vault_doctors', canSeeDoctors),
       vaultQuery('vault_appointments', canSeeAppts),
       vaultQuery('vault_contacts', canSeeContacts),
       notesQuery(),
       vaultQuery('vault_accounts', canSeeAccounts),
+      vaultQuery('vault_documents', canSeeDocs),
     ]);
 
     res.json({
@@ -2215,6 +2217,7 @@ router.get('/circles/:circleId/sync', authMiddleware, async (req, res) => {
       contacts: contacts.rows,
       notes: notes.rows,
       accounts: accounts.rows.map(decryptAccount),
+      documents: documents.rows.map(stripDocumentFileData),
       ...(paginated && { pagination: { limit, offset } }),
     });
   } catch (error) {
