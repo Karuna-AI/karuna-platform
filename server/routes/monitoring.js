@@ -683,30 +683,87 @@ router.post('/circles/:circleId/checkins', authMiddleware, requireVerifiedEmail,
     }
 
     let synced = 0;
+    const dailyMissed = [];
+    const dailyUnwell = [];
     for (const checkin of checkins) {
+      if (!checkin || !checkin.type) continue;
+      const triggeredBy = checkin.triggeredBy || {};
+
+      // The daily check-in carries the time it was scheduled for. A phone that
+      // retries a push must not log the same day twice or alert twice.
+      if (checkin.type === 'daily_checkin' && triggeredBy.scheduledFor) {
+        const existing = await db.query(
+          `SELECT 1 FROM checkin_logs
+            WHERE circle_id = $1 AND checkin_type = 'daily_checkin'
+              AND triggered_by->>'scheduledFor' = $2
+            LIMIT 1`,
+          [circleId, String(triggeredBy.scheduledFor)]
+        );
+        if (existing.rows.length > 0) continue;
+      }
+
       await db.query(
         `INSERT INTO checkin_logs (circle_id, checkin_type, message, response, response_text, responded_at, triggered_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [circleId, checkin.type, checkin.message, checkin.response, checkin.responseText, checkin.respondedAt, JSON.stringify(checkin.triggeredBy || {})]
+        [circleId, checkin.type, checkin.message, checkin.response, checkin.responseText, checkin.respondedAt, JSON.stringify(triggeredBy)]
       );
       synced++;
+
+      if (checkin.type === 'daily_checkin') {
+        if (checkin.response === 'no_response') dailyMissed.push(checkin);
+        if (checkin.response === 'negative') dailyUnwell.push(checkin);
+      }
     }
 
-    // Check for missed check-ins and create alerts
-    const noResponse = checkins.filter(c => c.response === 'no_response').length;
-    if (noResponse >= 3) {
+    // Daily check-in: one unanswered check-in or one "not well" answer is
+    // enough to tell the caregiver.
+    if (dailyMissed.length > 0) {
       await db.query(
         `INSERT INTO caregiver_alerts (circle_id, alert_type, severity, title, message, data)
          VALUES ($1, 'missed_checkin', 'medium', $2, $3, $4)`,
         [
           circleId,
-          `${noResponse} check-ins unanswered`,
-          `${noResponse} proactive check-ins went unanswered. This may indicate the user needs attention.`,
-          JSON.stringify({ count: noResponse })
+          'Daily check-in not answered',
+          'The daily check-in was not answered by the cutoff time.',
+          JSON.stringify({ count: dailyMissed.length, scheduledFor: dailyMissed.map(c => (c.triggeredBy || {}).scheduledFor) })
+        ]
+      );
+      broadcastToCircle(circleId, { type: 'alert', alertType: 'missed_checkin', count: dailyMissed.length });
+      await emailCaregivers(circleId, 'daily check-in not answered',
+        (name) => `${name || 'Your family member'} has not answered today's check-in.`);
+    }
+
+    if (dailyUnwell.length > 0) {
+      await db.query(
+        `INSERT INTO caregiver_alerts (circle_id, alert_type, severity, title, message, data)
+         VALUES ($1, 'unwell_checkin', 'high', $2, $3, $4)`,
+        [
+          circleId,
+          'Said they are not feeling well',
+          'The daily check-in was answered with "Not well".',
+          JSON.stringify({ responseText: dailyUnwell[0].responseText || null })
+        ]
+      );
+      broadcastToCircle(circleId, { type: 'alert', alertType: 'unwell_checkin', count: dailyUnwell.length });
+      await emailCaregivers(circleId, 'said they are not feeling well',
+        (name) => `${name || 'Your family member'} answered today's check-in with "Not well".`);
+    }
+
+    // Other proactive check-ins keep the earlier rule: alert after 3 unanswered.
+    const otherNoResponse = checkins.filter(c => c && c.type !== 'daily_checkin' && c.response === 'no_response').length;
+    if (otherNoResponse >= 3) {
+      await db.query(
+        `INSERT INTO caregiver_alerts (circle_id, alert_type, severity, title, message, data)
+         VALUES ($1, 'missed_checkin', 'medium', $2, $3, $4)`,
+        [
+          circleId,
+          `${otherNoResponse} check-ins unanswered`,
+          `${otherNoResponse} proactive check-ins went unanswered. This may indicate the user needs attention.`,
+          JSON.stringify({ count: otherNoResponse })
         ]
       );
 
-      broadcastToCircle(circleId, { type: 'alert', alertType: 'missed_checkin', count: noResponse });
+      broadcastToCircle(circleId, { type: 'alert', alertType: 'missed_checkin', count: otherNoResponse });
     }
 
     res.json({ success: true, synced });
