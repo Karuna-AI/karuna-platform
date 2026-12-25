@@ -11,7 +11,36 @@
  */
 
 module.exports = function mountMonitoringRoutes(router, deps) {
-const { db, authMiddleware, requireVerifiedEmail, requirePermission, requireConsent, broadcastToCircle } = deps;
+const { db, authMiddleware, requireVerifiedEmail, requirePermission, requireConsent, broadcastToCircle, resend, fromEmail } = deps;
+
+// Email every active caregiver in the circle. Best effort: an email failure is
+// logged and never fails the sync request, because the alert row and the
+// WebSocket push have already been saved.
+async function emailCaregivers(circleId, subject, body) {
+  if (!resend) return;
+  try {
+    const { rows } = await db.query(
+      `SELECT u.email, u.name, c.care_recipient_name
+         FROM circle_members m
+         JOIN users u ON u.id = m.user_id
+         JOIN care_circles c ON c.id = m.circle_id
+        WHERE m.circle_id = $1 AND m.role = 'caregiver' AND m.status = 'active'
+          AND u.is_active IS NOT FALSE`,
+      [circleId]
+    );
+    for (const u of rows) {
+      const firstName = (u.name || '').split(' ')[0] || 'there';
+      await resend.emails.send({
+        from: fromEmail,
+        to: u.email,
+        subject: `Karuna: ${subject}`,
+        text: `Hi ${firstName},\n\n${body(u.care_recipient_name)}\n\nOpen the caregiver portal for details.\n\n- The Karuna team`,
+      });
+    }
+  } catch (error) {
+    console.error('[Monitoring] Caregiver email failed:', error.message);
+  }
+}
 
 // ============================================================================
 // Health Data Routes (Caregiver Dashboard)
@@ -273,19 +302,42 @@ router.post('/circles/:circleId/adherence', authMiddleware, requireVerifiedEmail
       return res.status(400).json({ error: 'Doses must be an array' });
     }
 
+    const VALID_STATUSES = ['pending', 'taken', 'missed', 'skipped'];
     let synced = 0;
+    const newlyMissed = [];
     for (const dose of doses) {
-      await db.query(
+      if (!dose || !dose.medicationId || !dose.scheduledTime || !VALID_STATUSES.includes(dose.status)) {
+        continue;
+      }
+      // One row per medicine + scheduled time (migration 013). A retried push
+      // changes nothing; "taken" or "skipped" replaces an earlier "missed" or
+      // "pending"; "missed" never overwrites a dose that was already taken.
+      // The SELECT only inserts medicines that belong to this circle.
+      const result = await db.query(
         `INSERT INTO medication_doses (circle_id, medication_id, scheduled_time, status, taken_at, skipped_reason, notes, synced_from_device)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, true)
-         ON CONFLICT DO NOTHING`,
+         SELECT $1, vm.id, $3, $4, $5, $6, $7, true
+           FROM vault_medications vm
+          WHERE vm.id = $2 AND vm.circle_id = $1
+         ON CONFLICT (medication_id, scheduled_time) DO UPDATE
+           SET status = EXCLUDED.status,
+               taken_at = EXCLUDED.taken_at,
+               skipped_reason = EXCLUDED.skipped_reason,
+               notes = EXCLUDED.notes,
+               updated_at = CURRENT_TIMESTAMP
+         WHERE medication_doses.status IN ('pending', 'missed')
+           AND EXCLUDED.status <> 'missed'
+         RETURNING (xmax = 0) AS inserted`,
         [circleId, dose.medicationId, dose.scheduledTime, dose.status, dose.takenAt, dose.skippedReason, dose.notes]
       );
-      synced++;
+      if (result.rows.length > 0) {
+        synced++;
+        if (result.rows[0].inserted && dose.status === 'missed') newlyMissed.push(dose);
+      }
     }
 
-    // Check for missed medications and create alerts
-    const missedCount = doses.filter(d => d.status === 'missed').length;
+    // Alert only on doses that became missed in this request, so a retried
+    // push never raises the same alert twice.
+    const missedCount = newlyMissed.length;
     if (missedCount > 0) {
       await db.query(
         `INSERT INTO caregiver_alerts (circle_id, alert_type, severity, title, message, data)
@@ -295,11 +347,16 @@ router.post('/circles/:circleId/adherence', authMiddleware, requireVerifiedEmail
           missedCount >= 3 ? 'high' : 'medium',
           `${missedCount} medication(s) missed`,
           `${missedCount} scheduled medication dose(s) were missed.`,
-          JSON.stringify({ missedCount, doses: doses.filter(d => d.status === 'missed') })
+          JSON.stringify({ missedCount, doses: newlyMissed })
         ]
       );
 
       broadcastToCircle(circleId, { type: 'alert', alertType: 'missed_medication', count: missedCount });
+      await emailCaregivers(
+        circleId,
+        missedCount === 1 ? 'a medicine dose was missed' : `${missedCount} medicine doses were missed`,
+        (name) => `${name || 'Your family member'} has not marked ${missedCount === 1 ? 'one dose' : `${missedCount} doses`} as taken.`
+      );
     }
 
     res.json({ success: true, synced });
@@ -626,30 +683,87 @@ router.post('/circles/:circleId/checkins', authMiddleware, requireVerifiedEmail,
     }
 
     let synced = 0;
+    const dailyMissed = [];
+    const dailyUnwell = [];
     for (const checkin of checkins) {
+      if (!checkin || !checkin.type) continue;
+      const triggeredBy = checkin.triggeredBy || {};
+
+      // The daily check-in carries the time it was scheduled for. A phone that
+      // retries a push must not log the same day twice or alert twice.
+      if (checkin.type === 'daily_checkin' && triggeredBy.scheduledFor) {
+        const existing = await db.query(
+          `SELECT 1 FROM checkin_logs
+            WHERE circle_id = $1 AND checkin_type = 'daily_checkin'
+              AND triggered_by->>'scheduledFor' = $2
+            LIMIT 1`,
+          [circleId, String(triggeredBy.scheduledFor)]
+        );
+        if (existing.rows.length > 0) continue;
+      }
+
       await db.query(
         `INSERT INTO checkin_logs (circle_id, checkin_type, message, response, response_text, responded_at, triggered_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [circleId, checkin.type, checkin.message, checkin.response, checkin.responseText, checkin.respondedAt, JSON.stringify(checkin.triggeredBy || {})]
+        [circleId, checkin.type, checkin.message, checkin.response, checkin.responseText, checkin.respondedAt, JSON.stringify(triggeredBy)]
       );
       synced++;
+
+      if (checkin.type === 'daily_checkin') {
+        if (checkin.response === 'no_response') dailyMissed.push(checkin);
+        if (checkin.response === 'negative') dailyUnwell.push(checkin);
+      }
     }
 
-    // Check for missed check-ins and create alerts
-    const noResponse = checkins.filter(c => c.response === 'no_response').length;
-    if (noResponse >= 3) {
+    // Daily check-in: one unanswered check-in or one "not well" answer is
+    // enough to tell the caregiver.
+    if (dailyMissed.length > 0) {
       await db.query(
         `INSERT INTO caregiver_alerts (circle_id, alert_type, severity, title, message, data)
          VALUES ($1, 'missed_checkin', 'medium', $2, $3, $4)`,
         [
           circleId,
-          `${noResponse} check-ins unanswered`,
-          `${noResponse} proactive check-ins went unanswered. This may indicate the user needs attention.`,
-          JSON.stringify({ count: noResponse })
+          'Daily check-in not answered',
+          'The daily check-in was not answered by the cutoff time.',
+          JSON.stringify({ count: dailyMissed.length, scheduledFor: dailyMissed.map(c => (c.triggeredBy || {}).scheduledFor) })
+        ]
+      );
+      broadcastToCircle(circleId, { type: 'alert', alertType: 'missed_checkin', count: dailyMissed.length });
+      await emailCaregivers(circleId, 'daily check-in not answered',
+        (name) => `${name || 'Your family member'} has not answered today's check-in.`);
+    }
+
+    if (dailyUnwell.length > 0) {
+      await db.query(
+        `INSERT INTO caregiver_alerts (circle_id, alert_type, severity, title, message, data)
+         VALUES ($1, 'unwell_checkin', 'high', $2, $3, $4)`,
+        [
+          circleId,
+          'Said they are not feeling well',
+          'The daily check-in was answered with "Not well".',
+          JSON.stringify({ responseText: dailyUnwell[0].responseText || null })
+        ]
+      );
+      broadcastToCircle(circleId, { type: 'alert', alertType: 'unwell_checkin', count: dailyUnwell.length });
+      await emailCaregivers(circleId, 'said they are not feeling well',
+        (name) => `${name || 'Your family member'} answered today's check-in with "Not well".`);
+    }
+
+    // Other proactive check-ins keep the earlier rule: alert after 3 unanswered.
+    const otherNoResponse = checkins.filter(c => c && c.type !== 'daily_checkin' && c.response === 'no_response').length;
+    if (otherNoResponse >= 3) {
+      await db.query(
+        `INSERT INTO caregiver_alerts (circle_id, alert_type, severity, title, message, data)
+         VALUES ($1, 'missed_checkin', 'medium', $2, $3, $4)`,
+        [
+          circleId,
+          `${otherNoResponse} check-ins unanswered`,
+          `${otherNoResponse} proactive check-ins went unanswered. This may indicate the user needs attention.`,
+          JSON.stringify({ count: otherNoResponse })
         ]
       );
 
-      broadcastToCircle(circleId, { type: 'alert', alertType: 'missed_checkin', count: noResponse });
+      broadcastToCircle(circleId, { type: 'alert', alertType: 'missed_checkin', count: otherNoResponse });
     }
 
     res.json({ success: true, synced });

@@ -2742,7 +2742,7 @@ require('./routes/notes')(router, { db, authMiddleware, ROLE_PERMISSIONS });
 // VITAL_THRESHOLDS, checkVitalThreshold and fireVitalAlertIfAbnormal moved
 // there as well — only the health sync route uses them.
 
-require('./routes/monitoring')(router, { db, authMiddleware, requireVerifiedEmail, requirePermission, requireConsent, broadcastToCircle });
+require('./routes/monitoring')(router, { db, authMiddleware, requireVerifiedEmail, requirePermission, requireConsent, broadcastToCircle, resend, fromEmail: FROM_EMAIL });
 
 // ============================================================================
 // Dashboard Summary Route
