@@ -20,6 +20,7 @@ const alertTypeIcons: Record<string, string> = {
   abnormal_vital: '❤️',
   low_adherence: '📉',
   missed_checkin: '📱',
+  unwell_checkin: '🤒',
   whatsapp_unresponsive: '💬',
   approval_pending: '✅',
 };
