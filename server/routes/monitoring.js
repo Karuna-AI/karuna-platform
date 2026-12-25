@@ -273,19 +273,42 @@ router.post('/circles/:circleId/adherence', authMiddleware, requireVerifiedEmail
       return res.status(400).json({ error: 'Doses must be an array' });
     }
 
+    const VALID_STATUSES = ['pending', 'taken', 'missed', 'skipped'];
     let synced = 0;
+    const newlyMissed = [];
     for (const dose of doses) {
-      await db.query(
+      if (!dose || !dose.medicationId || !dose.scheduledTime || !VALID_STATUSES.includes(dose.status)) {
+        continue;
+      }
+      // One row per medicine + scheduled time (migration 013). A retried push
+      // changes nothing; "taken" or "skipped" replaces an earlier "missed" or
+      // "pending"; "missed" never overwrites a dose that was already taken.
+      // The SELECT only inserts medicines that belong to this circle.
+      const result = await db.query(
         `INSERT INTO medication_doses (circle_id, medication_id, scheduled_time, status, taken_at, skipped_reason, notes, synced_from_device)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, true)
-         ON CONFLICT DO NOTHING`,
+         SELECT $1, vm.id, $3, $4, $5, $6, $7, true
+           FROM vault_medications vm
+          WHERE vm.id = $2 AND vm.circle_id = $1
+         ON CONFLICT (medication_id, scheduled_time) DO UPDATE
+           SET status = EXCLUDED.status,
+               taken_at = EXCLUDED.taken_at,
+               skipped_reason = EXCLUDED.skipped_reason,
+               notes = EXCLUDED.notes,
+               updated_at = CURRENT_TIMESTAMP
+         WHERE medication_doses.status IN ('pending', 'missed')
+           AND EXCLUDED.status <> 'missed'
+         RETURNING (xmax = 0) AS inserted`,
         [circleId, dose.medicationId, dose.scheduledTime, dose.status, dose.takenAt, dose.skippedReason, dose.notes]
       );
-      synced++;
+      if (result.rows.length > 0) {
+        synced++;
+        if (result.rows[0].inserted && dose.status === 'missed') newlyMissed.push(dose);
+      }
     }
 
-    // Check for missed medications and create alerts
-    const missedCount = doses.filter(d => d.status === 'missed').length;
+    // Alert only on doses that became missed in this request, so a retried
+    // push never raises the same alert twice.
+    const missedCount = newlyMissed.length;
     if (missedCount > 0) {
       await db.query(
         `INSERT INTO caregiver_alerts (circle_id, alert_type, severity, title, message, data)
@@ -295,7 +318,7 @@ router.post('/circles/:circleId/adherence', authMiddleware, requireVerifiedEmail
           missedCount >= 3 ? 'high' : 'medium',
           `${missedCount} medication(s) missed`,
           `${missedCount} scheduled medication dose(s) were missed.`,
-          JSON.stringify({ missedCount, doses: doses.filter(d => d.status === 'missed') })
+          JSON.stringify({ missedCount, doses: newlyMissed })
         ]
       );
 
