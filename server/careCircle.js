@@ -16,6 +16,7 @@ const { Resend } = require('resend');
 const db = require('./db');
 const realtime = require('./realtime');
 const { escapeHtml } = require('./utils');
+const axios = require('axios');
 const router = express.Router();
 
 // Cross-instance realtime: deliver events published by other gateway instances
