@@ -11,7 +11,36 @@
  */
 
 module.exports = function mountMonitoringRoutes(router, deps) {
-const { db, authMiddleware, requireVerifiedEmail, requirePermission, requireConsent, broadcastToCircle } = deps;
+const { db, authMiddleware, requireVerifiedEmail, requirePermission, requireConsent, broadcastToCircle, resend, fromEmail } = deps;
+
+// Email every active caregiver in the circle. Best effort: an email failure is
+// logged and never fails the sync request, because the alert row and the
+// WebSocket push have already been saved.
+async function emailCaregivers(circleId, subject, body) {
+  if (!resend) return;
+  try {
+    const { rows } = await db.query(
+      `SELECT u.email, u.name, c.care_recipient_name
+         FROM circle_members m
+         JOIN users u ON u.id = m.user_id
+         JOIN care_circles c ON c.id = m.circle_id
+        WHERE m.circle_id = $1 AND m.role = 'caregiver' AND m.status = 'active'
+          AND u.is_active IS NOT FALSE`,
+      [circleId]
+    );
+    for (const u of rows) {
+      const firstName = (u.name || '').split(' ')[0] || 'there';
+      await resend.emails.send({
+        from: fromEmail,
+        to: u.email,
+        subject: `Karuna: ${subject}`,
+        text: `Hi ${firstName},\n\n${body(u.care_recipient_name)}\n\nOpen the caregiver portal for details.\n\n- The Karuna team`,
+      });
+    }
+  } catch (error) {
+    console.error('[Monitoring] Caregiver email failed:', error.message);
+  }
+}
 
 // ============================================================================
 // Health Data Routes (Caregiver Dashboard)
@@ -323,6 +352,11 @@ router.post('/circles/:circleId/adherence', authMiddleware, requireVerifiedEmail
       );
 
       broadcastToCircle(circleId, { type: 'alert', alertType: 'missed_medication', count: missedCount });
+      await emailCaregivers(
+        circleId,
+        missedCount === 1 ? 'a medicine dose was missed' : `${missedCount} medicine doses were missed`,
+        (name) => `${name || 'Your family member'} has not marked ${missedCount === 1 ? 'one dose' : `${missedCount} doses`} as taken.`
+      );
     }
 
     res.json({ success: true, synced });
