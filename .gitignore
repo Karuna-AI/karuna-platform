@@ -75,3 +75,4 @@ upload_key_encrypted.zip
 # Testing
 coverage/
 .jest/
+.vercel
