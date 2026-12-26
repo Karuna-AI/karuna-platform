@@ -11,6 +11,7 @@ import { AppState, AppStateStatus } from 'react-native';
 import { careCircleSyncService } from './careCircleSync';
 import { medicationService } from './medication';
 import { toReminderMedication } from './vaultReminders';
+import { reportDoses } from './doseReporting';
 import type { Medication } from '../types/health';
 import { logger } from './logger';
 
@@ -33,6 +34,9 @@ export async function refreshVaultReminders(): Promise<void> {
         .filter((m): m is Medication => m !== null);
       await medicationService.initialize();
       await medicationService.replaceVaultMedications(meds);
+      // Lets the server know this phone is reminding (starts its missed-dose
+      // check) and sends any doses waiting to go.
+      void reportDoses();
     } catch (error) {
       log.warn('Refresh failed', { error: String(error) });
     }
