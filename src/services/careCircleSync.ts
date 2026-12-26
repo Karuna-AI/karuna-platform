@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { vaultService } from './vault';
 import { secureStorageService } from './secureStorage';
 import { toSyncPayload, isSyncSupported } from './vaultSyncMap';
+import type { ServerMedicationRow } from './vaultReminders';
 import { encryptionService } from './encryption';
 import type {
   VaultMedication,
@@ -322,6 +323,30 @@ class CareCircleSyncService {
   // Get current care circle ID
   getCareCircleId(): string | null {
     return this.careCircleId;
+  }
+
+  /**
+   * The circle's medicines as the server stores them (vault_medications rows),
+   * including the ones a caregiver entered in the portal. Returns null when
+   * not in a circle or when the request fails, so callers keep what they have.
+   */
+  async fetchVaultMedications(): Promise<ServerMedicationRow[] | null> {
+    if (!this.careCircleId || !this.authToken) return null;
+    try {
+      const response = await fetch(
+        `${this.baseUrl}/api/care/circles/${this.careCircleId}/vault/medications?limit=100`,
+        { headers: { Authorization: `Bearer ${this.authToken}` } }
+      );
+      if (!response.ok) {
+        log.warn(`[CareCircleSync] Medicines fetch failed: ${response.status}`);
+        return null;
+      }
+      const body = await response.json();
+      return Array.isArray(body?.data) ? (body.data as ServerMedicationRow[]) : null;
+    } catch (error) {
+      log.warn('[CareCircleSync] Medicines fetch error', { error: String(error) });
+      return null;
+    }
   }
 
   /**
