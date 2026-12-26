@@ -121,6 +121,8 @@ describe('POST /circles/:circleId/adherence (real DB)', () => {
 
     const first = await req.post(`/api/care/circles/${circleId}/adherence`).set(auth()).send(body);
     expect(first.status).toBe(200);
+    const tracked = await db.query(`SELECT dose_tracking_started_at FROM care_circles WHERE id = $1`, [circleId]);
+    expect(tracked.rows[0].dose_tracking_started_at).not.toBeNull();
     expect(await doseRows(dayOne)).toHaveLength(1);
     expect(await alertCount('missed_medication')).toBe(1);
 

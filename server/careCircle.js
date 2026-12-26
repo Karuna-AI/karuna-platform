@@ -3086,6 +3086,17 @@ startNotificationWorker({
   fromEmail: FROM_EMAIL,
 });
 
+// Missed-dose check: every 5 minutes, saves doses not taken within 60 minutes
+// as missed and alerts the caregivers. See server/missedDoseWorker.js.
+const { startMissedDoseWorker } = require('./missedDoseWorker');
+startMissedDoseWorker({
+  db,
+  broadcast: broadcastToCircle,
+  realtime,
+  resend,
+  fromEmail: FROM_EMAIL,
+});
+
 // Admin endpoint to trigger manual archival (used by ops/cron jobs).
 // Global cross-circle data operation: requires an admin JWT with the
 // system-maintenance permission — a care JWT (even a circle owner's) is not

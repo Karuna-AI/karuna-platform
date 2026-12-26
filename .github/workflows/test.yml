@@ -80,7 +80,7 @@ jobs:
           DB_PASSWORD: test_password
 
       - name: Run real-DB alert tests
-        run: npx jest --config jest.config.js --forceExit __tests__/server/monitoring.realdb.test.ts
+        run: npx jest --config jest.config.js --forceExit __tests__/server/monitoring.realdb.test.ts __tests__/server/missedDoses.realdb.test.ts
         env:
           RUN_REALDB_TESTS: '1'
           DB_HOST: localhost
