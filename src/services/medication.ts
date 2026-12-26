@@ -189,6 +189,63 @@ class MedicationService {
     return true;
   }
 
+
+  /**
+   * Replace the medicines that came from the caregiver portal (ids starting
+   * with "vault_") with the given list. Medicines added on the phone are left
+   * alone. Reminders are rescheduled only for medicines whose name, dose,
+   * times or active state changed, and cancelled for ones that were removed.
+   */
+  async replaceVaultMedications(
+    incoming: Medication[]
+  ): Promise<{ added: number; updated: number; removed: number }> {
+    const isVault = (m: Medication) => m.id.startsWith('vault_');
+    const current = new Map(this.medications.filter(isVault).map((m) => [m.id, m]));
+    const next = new Map(incoming.filter(isVault).map((m) => [m.id, m]));
+    const signature = (m: Medication) =>
+      JSON.stringify([m.name, m.dosage, m.isActive, m.schedule.map((s) => s.time)]);
+
+    let added = 0;
+    let updated = 0;
+    let removed = 0;
+    const toSchedule: Medication[] = [];
+    const toCancel: string[] = [];
+
+    for (const [id, med] of next) {
+      const existing = current.get(id);
+      if (!existing) {
+        added++;
+        toSchedule.push(med);
+      } else if (signature(existing) !== signature(med)) {
+        updated++;
+        toSchedule.push(med);
+      }
+    }
+    for (const id of current.keys()) {
+      if (!next.has(id)) {
+        removed++;
+        toCancel.push(id);
+      }
+    }
+
+    if (added + updated + removed === 0) return { added, updated, removed };
+
+    this.medications = [
+      ...this.medications.filter((m) => !isVault(m)),
+      ...next.values(),
+    ];
+    await this.saveMedications();
+
+    for (const id of toCancel) await this.cancelNotifications(id);
+    for (const med of toSchedule) {
+      if (med.isActive) await this.scheduleNotifications(med);
+      else await this.cancelNotifications(med.id);
+    }
+
+    log.info(`[Medication] Portal medicines: ${added} added, ${updated} updated, ${removed} removed`);
+    return { added, updated, removed };
+  }
+
   /**
    * Get all medications
    */
@@ -460,7 +517,9 @@ class MedicationService {
         const id = await Notifications.scheduleNotificationAsync({
           content: {
             title: '💊 Medication Reminder',
-            body: `Time to take ${medication.name} (${medication.dosage} ${medication.unit})`,
+            body: medication.unit === 'other'
+              ? `Time to take ${medication.name}${medication.dosage ? ` (${medication.dosage})` : ''}`
+              : `Time to take ${medication.name} (${medication.dosage} ${medication.unit})`,
             data: { medicationId: medication.id, scheduleId: schedule.id },
             sound: true,
           },
