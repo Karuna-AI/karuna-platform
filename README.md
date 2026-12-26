@@ -10,6 +10,8 @@ OTP reading · Scam protection · "Explain this to me" · Messages read aloud ·
 
 [Website](https://karunaapp.in) · [Join the waitlist](https://karunaapp.in)
 
+[![Test](https://github.com/Karuna-AI/karuna-platform/actions/workflows/test.yml/badge.svg?branch=master)](https://github.com/Karuna-AI/karuna-platform/actions/workflows/test.yml)
+
 <img src="store-assets/ios-screenshot-1-1284x2778.png" width="220" alt="Karuna home screen" />
 <img src="store-assets/ios-screenshot-2-1284x2778.png" width="220" alt="Karuna voice conversation" />
 <img src="store-assets/ios-screenshot-3-1284x2778.png" width="220" alt="Karuna care features" />
@@ -35,6 +37,18 @@ One simple chat. One big voice button. No tabs to get lost in.
 - **❤️ Health & reminders** — medication and appointment reminders and health check-ins
 - **🔒 Vault** — important documents and details, protected by Face ID / PIN
 
+## How it works for a family
+
+Aai takes Metformin at 8 AM. Her son adds it in the caregiver portal, and her phone starts reminding her at 8:00. If she marks it taken, that's it. If nothing is marked by 9:00, Karuna saves the dose as missed, and her son gets an alert in the portal and an email. Daily check-ins work the same way: if Aai doesn't answer, or says she's not feeling well, the family hears about it.
+
+```mermaid
+flowchart LR
+  A[Caregiver adds a medicine<br/>in the portal] --> B[Parent's phone<br/>reminds at 8:00 AM]
+  B -->|Marked taken| C[Saved as taken]
+  B -->|Nothing by 9:00 AM| D[Server saves it as missed]
+  D --> E[Caregiver gets a portal alert<br/>and an email]
+```
+
 ## Built by
 
 Karuna is built by a small family-led team:
@@ -48,13 +62,28 @@ Thanks to SreeGanesh Jagatab ([@sreejagatab](https://github.com/sreejagatab)), a
 
 ## Tech stack
 
-React Native (Expo) · TypeScript · Node.js gateway · PostgreSQL · WebSocket sync · OpenAI (chat, Whisper STT) · HealthKit / Health Connect
+- **Phone app:** React Native (Expo) · TypeScript · OpenAI (chat, Whisper STT) · HealthKit / Health Connect · EAS builds
+- **Server:** Node.js / Express · PostgreSQL · WebSocket sync · Resend email · Railway
+- **Portals:** React + Vite (caregiver and admin) · Vercel
 
 Full system design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
+## What's in this repo
+
+| Folder | What it is |
+|---|---|
+| `src/` | The parent's phone app (Expo / React Native) |
+| `server/` | API server, database migrations and background checks (Node.js, PostgreSQL) |
+| `caregiver-portal/` | Web portal where family members manage medicines and see alerts |
+| `admin-portal/` | Internal admin portal |
+| `__tests__/` | App and server tests, including real-database tests |
+| `docs/` | Architecture, deployment runbook and design notes |
+
 ## Status
 
-Karuna is in active development and private testing on iOS and Android. Join the waitlist at [karunaapp.in](https://karunaapp.in).
+Karuna is in active development and private testing on iOS and Android. Medicine reminders, missed-dose alerts and daily check-in alerts for caregivers work end to end today. Join the waitlist at [karunaapp.in](https://karunaapp.in).
+
+Developers: start with [CONTRIBUTING.md](CONTRIBUTING.md), then [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for setup and [docs/DEPLOYMENT_RUNBOOK.md](docs/DEPLOYMENT_RUNBOOK.md) for deploys.
 
 ## Contributing
 
