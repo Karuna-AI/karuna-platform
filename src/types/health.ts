@@ -22,6 +22,9 @@ export interface Medication {
   isActive: boolean;
   startDate: string;
   endDate?: string;
+  // Set for medicines entered in the caregiver portal: the server's
+  // vault_medications id, used to sync doses back to the server.
+  serverMedicationId?: string;
   notes?: string;
   createdAt: string;
   updatedAt: string;
