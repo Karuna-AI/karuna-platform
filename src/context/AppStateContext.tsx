@@ -35,6 +35,7 @@ import { encryptedDatabaseService } from '../services/encryptedDatabase';
 import { healthDataService } from '../services/healthData';
 import { medicationService } from '../services/medication';
 import { startVaultReminderSync } from '../services/vaultReminderSync';
+import { startDoseReporting } from '../services/doseReporting';
 import { medicalRecordsService } from '../services/medicalRecords';
 import { proactiveEngineService } from '../services/proactiveEngine';
 import { calendarService } from '../services/calendar';
@@ -189,6 +190,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         await healthDataService.initialize();
         await medicationService.initialize();
         startVaultReminderSync();
+        startDoseReporting();
         await medicalRecordsService.initialize();
         await calendarService.initialize();
       } catch {}

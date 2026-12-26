@@ -325,6 +325,36 @@ class CareCircleSyncService {
     return this.careCircleId;
   }
 
+    /**
+   * Send dose records to the server (POST /circles/:id/adherence). An empty
+   * list is fine: the first post tells the server this phone is now
+   * reminding, which starts the server's missed-dose check for the circle.
+   * Returns false when not in a circle or when the request fails.
+   */
+  async pushDoses(
+    doses: { medicationId: string; scheduledTime: string; status: string; takenAt?: string }[]
+  ): Promise<boolean> {
+    if (!this.careCircleId || !this.authToken) return false;
+    try {
+      const response = await fetch(`${this.baseUrl}/api/care/circles/${this.careCircleId}/adherence`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.authToken}`,
+        },
+        body: JSON.stringify({ doses }),
+      });
+      if (!response.ok) {
+        log.warn(`[CareCircleSync] Dose push failed: ${response.status}`);
+        return false;
+      }
+      return true;
+    } catch (error) {
+      log.warn('[CareCircleSync] Dose push error', { error: String(error) });
+      return false;
+    }
+  }
+
   /**
    * The circle's medicines as the server stores them (vault_medications rows),
    * including the ones a caregiver entered in the portal. Returns null when

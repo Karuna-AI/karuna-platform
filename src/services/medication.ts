@@ -13,6 +13,9 @@ import { logger } from './logger';
 
 const log = logger.create('Medication');
 
+/** Notification category that carries the Taken / Skip buttons. */
+export const MEDICATION_REMINDER_CATEGORY = 'medication-reminder';
+
 const STORAGE_KEYS = {
   MEDICATIONS: '@karuna_medications',
   DOSES: '@karuna_medication_doses',
@@ -332,7 +335,8 @@ class MedicationService {
     medicationId: string,
     scheduleId: string,
     status: 'taken' | 'skipped',
-    notes?: string
+    notes?: string,
+    dateStr?: string
   ): Promise<MedicationDose> {
     const medication = this.getMedicationById(medicationId);
     const schedule = medication?.schedule.find((s) => s.id === scheduleId);
@@ -341,10 +345,10 @@ class MedicationService {
       throw new Error('Medication or schedule not found');
     }
 
-    const now = new Date();
-    const today = localDateString(now);
+    // dateStr lets a reminder tapped after midnight record the day it was for.
+    const day = dateStr || localDateString(new Date());
     // Use local timezone offset so server can correctly interpret scheduled time
-    const scheduledTime = localScheduledTime(today, schedule.time);
+    const scheduledTime = localScheduledTime(day, schedule.time);
 
     const dose: MedicationDose = {
       id: `dose_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
@@ -355,6 +359,14 @@ class MedicationService {
       notes,
       recordedAt: new Date().toISOString(),
     };
+
+    // Portal medicines keep one record per dose time, matching the server: a
+    // second answer (Skip, then Taken) replaces the first and is sent again.
+    if (medication.serverMedicationId) {
+      this.doses = this.doses.filter(
+        (d) => !(d.medicationId === medicationId && d.scheduledTime === scheduledTime)
+      );
+    }
 
     this.doses.unshift(dose);
     await this.saveDoses();
@@ -368,6 +380,52 @@ class MedicationService {
     });
 
     return dose;
+  }
+
+    /**
+   * Doses of portal medicines that have not reached the server yet, in the
+   * shape POST /circles/:id/adherence takes (with the server's medicine id).
+   */
+  getUnsyncedServerDoses(): {
+    doseId: string;
+    medicationId: string;
+    scheduledTime: string;
+    status: MedicationDose['status'];
+    takenAt?: string;
+  }[] {
+    const serverIds = new Map(
+      this.medications
+        .filter((m) => m.serverMedicationId)
+        .map((m) => [m.id, m.serverMedicationId as string])
+    );
+    return this.doses
+      .filter((d) => !d.syncedAt && serverIds.has(d.medicationId) && d.status !== 'pending')
+      .map((d) => ({
+        doseId: d.id,
+        medicationId: serverIds.get(d.medicationId) as string,
+        scheduledTime: d.scheduledTime,
+        status: d.status,
+        takenAt: d.actualTime,
+      }));
+  }
+
+  /** True when at least one medicine came from the caregiver portal. */
+  hasServerMedications(): boolean {
+    return this.medications.some((m) => !!m.serverMedicationId);
+  }
+
+  /** Mark doses as delivered to the server. */
+  async markDosesSynced(doseIds: string[], at: string = new Date().toISOString()): Promise<void> {
+    if (doseIds.length === 0) return;
+    const ids = new Set(doseIds);
+    let changed = false;
+    for (const d of this.doses) {
+      if (ids.has(d.id) && !d.syncedAt) {
+        d.syncedAt = at;
+        changed = true;
+      }
+    }
+    if (changed) await this.saveDoses();
   }
 
   /**
@@ -521,6 +579,9 @@ class MedicationService {
               ? `Time to take ${medication.name}${medication.dosage ? ` (${medication.dosage})` : ''}`
               : `Time to take ${medication.name} (${medication.dosage} ${medication.unit})`,
             data: { medicationId: medication.id, scheduleId: schedule.id },
+            // Shows "Taken" and "Skip" buttons where the phone supports them
+            // (registered in doseReporting.ts).
+            categoryIdentifier: MEDICATION_REMINDER_CATEGORY,
             sound: true,
           },
           trigger: {
