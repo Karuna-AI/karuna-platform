@@ -55,6 +55,8 @@ export interface MedicationDose {
   status: 'pending' | 'taken' | 'missed' | 'skipped';
   notes?: string;
   recordedAt?: string;
+  // When this dose reached the server (portal medicines only).
+  syncedAt?: string;
 }
 
 export interface MedicationAdherence {
