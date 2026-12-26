@@ -302,6 +302,15 @@ router.post('/circles/:circleId/adherence', authMiddleware, requireVerifiedEmail
       return res.status(400).json({ error: 'Doses must be an array' });
     }
 
+    // The phone posts here once it is scheduling reminders, even with an empty
+    // list. From then on the missed-dose check (server/missedDoseWorker.js)
+    // watches this circle's medicines.
+    await db.query(
+      `UPDATE care_circles SET dose_tracking_started_at = CURRENT_TIMESTAMP
+        WHERE id = $1 AND dose_tracking_started_at IS NULL`,
+      [circleId]
+    );
+
     const VALID_STATUSES = ['pending', 'taken', 'missed', 'skipped'];
     let synced = 0;
     const newlyMissed = [];
