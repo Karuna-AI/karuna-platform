@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-// Uses portal CSS variables so the landing matches the app's light theme.
-
 type ModuleStatus = 'active' | 'idle' | 'setup';
 
 interface Module {
@@ -151,7 +149,6 @@ function ModulePanel() {
 
   return (
     <div style={{ display: 'flex', gap: '20px', alignItems: 'flex-start', flexWrap: 'wrap', justifyContent: 'center' }}>
-      {/* Module sidebar */}
       <div className="card" style={{ width: '260px', padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '10px 14px 8px', borderBottom: '1px solid var(--border)' }}>
           <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600 }}>
@@ -210,7 +207,6 @@ function ModulePanel() {
         })}
       </div>
 
-      {/* Detail + phone */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', maxWidth: '300px', flex: 1 }}>
         <div className="card">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
@@ -233,6 +229,77 @@ function ModulePanel() {
   );
 }
 
+const FAQ_ITEMS = [
+  {
+    q: 'Does my parent need to download anything?',
+    a: 'No. Your parent only needs WhatsApp, which they almost certainly already have. Karuna connects to their existing WhatsApp number via WhatsApp Business — no new app, no sign-up, no learning curve on their end.',
+  },
+  {
+    q: 'Which languages are supported?',
+    a: 'Karuna currently supports Marathi, Hindi, and English, with more Indian languages on the way. You choose the language when you set up the care circle, and your parent receives all messages in that language.',
+  },
+  {
+    q: 'What happens if my parent doesn\'t reply?',
+    a: 'Karuna waits a set amount of time, then sends you a gentle alert on WhatsApp. You can configure the wait time and decide which non-replies should trigger an alert — a missed medicine dose might need immediate attention, a morning check-in might not.',
+  },
+  {
+    q: 'Is my parent\'s data safe?',
+    a: 'Yes. Karuna stores only the information you enter — medicine schedules, contacts, appointments. We don\'t share it with third parties. All data is encrypted and stored securely. You can delete a care circle and all associated data at any time.',
+  },
+  {
+    q: 'Can I add more than one parent or family member?',
+    a: 'Yes. Each person you care for gets their own care circle, with their own modules, schedule, and language. The free plan includes one care circle. Paid plans let you add more.',
+  },
+  {
+    q: 'What does it cost?',
+    a: 'The free plan covers one care circle with core reminders and up to 50 messages per month — enough to try Karuna properly. Paid plans start at ₹499/month and unlock unlimited messages, all modules, and priority alerts.',
+  },
+];
+
+function FaqSection() {
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  return (
+    <div style={{ maxWidth: '640px', margin: '0 auto' }}>
+      {FAQ_ITEMS.map((item, i) => (
+        <div
+          key={i}
+          style={{
+            borderBottom: '1px solid var(--border)',
+            overflow: 'hidden',
+          }}
+        >
+          <button
+            onClick={() => setOpenIndex(openIndex === i ? null : i)}
+            style={{
+              width: '100%', textAlign: 'left', background: 'none', border: 'none',
+              padding: '1rem 0', cursor: 'pointer',
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+              gap: '12px',
+            }}
+          >
+            <span style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)', lineHeight: 1.4 }}>
+              {item.q}
+            </span>
+            <span style={{
+              fontSize: '1.1rem', color: 'var(--text-muted)', flexShrink: 0,
+              transform: openIndex === i ? 'rotate(45deg)' : 'rotate(0deg)',
+              transition: 'transform 0.2s',
+              display: 'inline-block',
+            }}>+</span>
+          </button>
+          {openIndex === i && (
+            <div style={{ paddingBottom: '1rem' }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: 'var(--text-secondary)', lineHeight: 1.65 }}>
+                {item.a}
+              </p>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function Landing() {
   return (
     <div className="page" style={{ background: 'var(--bg-secondary)' }}>
@@ -242,6 +309,7 @@ export default function Landing() {
         <div className="nav-inner">
           <span className="nav-brand" style={{ color: 'var(--primary)' }}>Karuna</span>
           <div className="nav-links">
+            <a href="#pricing" className="nav-link">Pricing</a>
             <Link to="/login" className="nav-link">Sign in</Link>
             <Link to="/register" className="btn btn-primary btn-sm">Get started →</Link>
           </div>
@@ -259,9 +327,12 @@ export default function Landing() {
             Your parents deserve care.<br />
             <span style={{ color: 'var(--primary)' }}>You can't always be there.</span>
           </h1>
-          <p style={{ fontSize: '1rem', color: 'var(--text-secondary)', maxWidth: '480px', margin: '0 auto 2rem', lineHeight: 1.65 }}>
+          <p style={{ fontSize: '1rem', color: 'var(--text-secondary)', maxWidth: '480px', margin: '0 auto 0.75rem', lineHeight: 1.65 }}>
             Karuna is a care agent that runs on WhatsApp — sending medicine reminders, daily check-ins, and health prompts to your parents.
             You set it up. They just reply.
+          </p>
+          <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '0 auto 2rem' }}>
+            Works in Marathi · Hindi · English and more
           </p>
           <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
             <Link to="/register" className="btn btn-primary">Set up Karuna for your parents</Link>
@@ -269,41 +340,40 @@ export default function Landing() {
           </div>
         </section>
 
-        {/* Videos */}
-        <section style={{ padding: '2.5rem 1.5rem', background: 'var(--bg-primary)', borderBottom: '1px solid var(--border)' }}>
-          <div style={{ maxWidth: '760px', margin: '0 auto', textAlign: 'center' }}>
-            <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: '0 0 0.4rem', color: 'var(--text-primary)' }}>
-              See it in 60 seconds
-            </h2>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', marginBottom: '1.75rem' }}>
-              Your parent never downloads anything. You set it up for them.
-            </p>
-            <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', flexWrap: 'wrap' }}>
+        {/* Pain points — does this sound familiar? */}
+        <section style={{ padding: '3rem 1.5rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border)' }}>
+          <div style={{ maxWidth: '760px', margin: '0 auto' }}>
+            <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
+              <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: '0 0 0.4rem', color: 'var(--text-primary)' }}>
+                Does this sound familiar?
+              </h2>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>
+                You want to help your parents — but you can't always be there.
+              </p>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
               {[
-                { id: 'Q6p8bFm4Wmo', label: 'Set it up for them' },
-                { id: 'cyY7EFLsRRQ', label: 'No new apps needed' },
-              ].map(v => (
-                <div key={v.id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-                  <div style={{ borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--border)', boxShadow: '0 2px 8px var(--shadow)', lineHeight: 0 }}>
-                    <iframe
-                      width="315" height="560"
-                      src={`https://www.youtube.com/embed/${v.id}`}
-                      title={v.label}
-                      frameBorder="0"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                      style={{ display: 'block' }}
-                    />
-                  </div>
-                  <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{v.label}</span>
+                { quote: '"Mum calls me every time she gets an OTP."' },
+                { quote: '"Dad can\'t remember which tablet to take when."' },
+                { quote: '"She forgets her appointment until the morning of."' },
+              ].map((item, i) => (
+                <div key={i} className="card" style={{ borderLeft: '3px solid var(--primary)', background: 'var(--bg-primary)' }}>
+                  <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.6, fontStyle: 'italic' }}>
+                    {item.quote}
+                  </p>
                 </div>
               ))}
+            </div>
+            <div style={{ textAlign: 'center', padding: '1.25rem', background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '10px' }}>
+              <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--text-primary)', fontWeight: 600 }}>
+                Karuna handles all of this — on WhatsApp, in their language, without them needing to change anything.
+              </p>
             </div>
           </div>
         </section>
 
         {/* How the agent connects */}
-        <section id="how-it-works" style={{ padding: '3rem 1.5rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border)' }}>
+        <section id="how-it-works" style={{ padding: '3rem 1.5rem', background: 'var(--bg-primary)', borderBottom: '1px solid var(--border)' }}>
           <div style={{ maxWidth: '760px', margin: '0 auto' }}>
             <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
               <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: '0 0 0.5rem', color: 'var(--text-primary)' }}>
@@ -330,7 +400,7 @@ export default function Landing() {
                 </div>
               ))}
             </div>
-            <div style={{ marginTop: '1.5rem', padding: '1rem 1.25rem', background: 'var(--bg-primary)', border: '1px solid var(--border)', borderLeft: '4px solid var(--primary)', borderRadius: '8px', display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+            <div style={{ marginTop: '1.5rem', padding: '1rem 1.25rem', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderLeft: '4px solid var(--primary)', borderRadius: '8px', display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
               <span style={{ fontSize: '1.1rem', marginTop: '1px' }}>💬</span>
               <div>
                 <div style={{ fontSize: '0.875rem', fontWeight: 600, marginBottom: '3px' }}>No new app. No learning curve. Just WhatsApp.</div>
@@ -343,7 +413,7 @@ export default function Landing() {
         </section>
 
         {/* Interactive demo */}
-        <section style={{ padding: '3rem 1.5rem', background: 'var(--bg-primary)', borderBottom: '1px solid var(--border)' }}>
+        <section style={{ padding: '3rem 1.5rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border)' }}>
           <div style={{ maxWidth: '900px', margin: '0 auto' }}>
             <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
               <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: '0 0 0.4rem', color: 'var(--text-primary)' }}>
@@ -357,13 +427,127 @@ export default function Landing() {
           </div>
         </section>
 
+        {/* Testimonials */}
+        <section style={{ padding: '3rem 1.5rem', background: 'var(--bg-primary)', borderBottom: '1px solid var(--border)' }}>
+          <div style={{ maxWidth: '860px', margin: '0 auto' }}>
+            <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
+              <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: '0 0 0.4rem', color: 'var(--text-primary)' }}>
+                What families say
+              </h2>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem' }}>
+              {[
+                {
+                  quote: 'I live in Bangalore, my parents are in Nagpur. Karuna messages Aai every morning in Marathi. I get an alert only if something needs my attention. That peace of mind is worth everything.',
+                  name: 'Priya S.',
+                  role: 'Software engineer, Bangalore',
+                },
+                {
+                  quote: 'Setting it up took 10 minutes. My father has been on it for three months — he never missed a medicine dose once Karuna started sending reminders. His doctor noticed the improvement.',
+                  name: 'Rahul M.',
+                  role: 'Working in Dubai, parents in Pune',
+                },
+                {
+                  quote: 'Amma doesn\'t trust new technology. But she already knew WhatsApp. When Karuna messaged her the first time, she just replied like it was a family member. That\'s the magic.',
+                  name: 'Anjali K.',
+                  role: 'Daughter, Chennai',
+                },
+              ].map((t, i) => (
+                <div key={i} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <p style={{ margin: 0, fontSize: '0.875rem', color: 'var(--text-secondary)', lineHeight: 1.65, fontStyle: 'italic', flex: 1 }}>
+                    "{t.quote}"
+                  </p>
+                  <div>
+                    <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-primary)' }}>{t.name}</div>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>{t.role}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Pricing */}
+        <section id="pricing" style={{ padding: '3rem 1.5rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border)' }}>
+          <div style={{ maxWidth: '760px', margin: '0 auto' }}>
+            <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
+              <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: '0 0 0.4rem', color: 'var(--text-primary)' }}>
+                Simple, transparent pricing
+              </h2>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>
+                Free to try. No credit card needed.
+              </p>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1.25rem' }}>
+              {/* Free */}
+              <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div>
+                  <div style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)', marginBottom: '0.4rem' }}>Free</div>
+                  <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1 }}>₹0</div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '4px' }}>forever</div>
+                </div>
+                <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {['1 care circle', 'Medicine reminders', 'Morning check-in', '50 messages / month', 'Caregiver alerts'].map(f => (
+                    <li key={f} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                      <span style={{ color: 'var(--success)', fontWeight: 700, flexShrink: 0 }}>✓</span> {f}
+                    </li>
+                  ))}
+                </ul>
+                <Link to="/register" className="btn btn-secondary" style={{ marginTop: 'auto', textAlign: 'center' }}>
+                  Get started free
+                </Link>
+              </div>
+
+              {/* Pro */}
+              <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', border: '2px solid var(--primary)', position: 'relative' }}>
+                <div style={{ position: 'absolute', top: '-12px', left: '50%', transform: 'translateX(-50%)', background: 'var(--primary)', color: '#fff', fontSize: '0.72rem', fontWeight: 700, padding: '3px 12px', borderRadius: '20px', whiteSpace: 'nowrap' }}>
+                  Most popular
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--primary)', marginBottom: '0.4rem' }}>Pro</div>
+                  <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1 }}>₹499<span style={{ fontSize: '1rem', fontWeight: 400, color: 'var(--text-muted)' }}>/mo</span></div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '4px' }}>per family</div>
+                </div>
+                <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {['Up to 3 care circles', 'All modules', 'Unlimited messages', 'Health log & vault', 'Emergency contacts', 'Priority alerts'].map(f => (
+                    <li key={f} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                      <span style={{ color: 'var(--primary)', fontWeight: 700, flexShrink: 0 }}>✓</span> {f}
+                    </li>
+                  ))}
+                </ul>
+                <Link to="/register" className="btn btn-primary" style={{ marginTop: 'auto', textAlign: 'center' }}>
+                  Start free trial →
+                </Link>
+              </div>
+            </div>
+            <p style={{ textAlign: 'center', marginTop: '1.25rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              We will always keep a free tier for the families who need it most.
+            </p>
+          </div>
+        </section>
+
+        {/* FAQ */}
+        <section style={{ padding: '3rem 1.5rem', background: 'var(--bg-primary)', borderBottom: '1px solid var(--border)' }}>
+          <div style={{ maxWidth: '760px', margin: '0 auto' }}>
+            <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
+              <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: '0 0 0.4rem', color: 'var(--text-primary)' }}>
+                Common questions
+              </h2>
+            </div>
+            <FaqSection />
+          </div>
+        </section>
+
         {/* CTA */}
         <section style={{ padding: '3.5rem 1.5rem', textAlign: 'center', background: 'var(--bg-secondary)' }}>
           <h2 style={{ fontSize: '1.6rem', fontWeight: 700, margin: '0 0 0.75rem', color: 'var(--text-primary)' }}>
             Start caring from anywhere
           </h2>
-          <p style={{ color: 'var(--text-muted)', marginBottom: '2rem', fontSize: '0.95rem' }}>
+          <p style={{ color: 'var(--text-muted)', marginBottom: '0.5rem', fontSize: '0.95rem' }}>
             Set up takes 5 minutes. Your parent will start receiving messages the same day.
+          </p>
+          <p style={{ color: 'var(--text-muted)', marginBottom: '2rem', fontSize: '0.85rem' }}>
+            Free to start. No credit card required.
           </p>
           <Link to="/register" className="btn btn-primary" style={{ padding: '12px 32px', fontSize: '1rem' }}>
             Get started free →
@@ -372,9 +556,14 @@ export default function Landing() {
 
       </main>
 
-      <footer style={{ padding: '1.25rem', textAlign: 'center', borderTop: '1px solid var(--border)', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-        © 2025 Karuna · Family care on WhatsApp ·{' '}
-        <Link to="/login" style={{ color: 'var(--text-secondary)' }}>Sign in</Link>
+      <footer style={{ padding: '1.5rem', borderTop: '1px solid var(--border)', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+        <div style={{ maxWidth: '760px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+          <span>© 2026 Karuna · Family care on WhatsApp</span>
+          <div style={{ display: 'flex', gap: '1.25rem' }}>
+            <Link to="/login" style={{ color: 'var(--text-secondary)' }}>Sign in</Link>
+            <a href="https://privacy.karunaapp.in" style={{ color: 'var(--text-secondary)' }}>Privacy</a>
+          </div>
+        </div>
       </footer>
     </div>
   );
